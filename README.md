@@ -60,6 +60,40 @@ allowed. Always confirm access and permissions on the ground.
 
     .venv/bin/python -m pytest
 
+Browser tests use Playwright and Chromium (Node 20+). Install once:
+
+    just install-web
+    cd frontend && npx playwright install chromium
+
+Run against the committed mini dataset; FastAPI and Vite start automatically:
+
+    just test-e2e
+
+Check every country on a running local app or production deployment:
+
+    E2E_BASE_URL=http://127.0.0.1:5173 just test-e2e
+    E2E_BASE_URL=https://YOUR_PRODUCTION_HOST just test-e2e
+
+With `E2E_BASE_URL`, no servers start and only the all-country smoke test runs.
+It discovers countries from `/countries`, verifies nonempty density cells render,
+and double-clicks populated hotspots until candidate line zones render with
+positive pair counts. It uses the default length/exposure filters and informative
+restriction mode, so protected areas do not hide terrain candidates. Every
+advertised country must have data; empty countries fail rather than being skipped.
+This checks one populated area per country, not every region or partition.
+
+Add `--headed` to watch Chromium. Country failures are collected so the remaining
+countries still run. Screenshots are attached for each country's density and zones;
+failures retain traces in `frontend/test-results/`. View the HTML report with
+`cd frontend && npx playwright show-report`.
+
+The **Production browser smoke test** GitHub Actions workflow runs daily at
+06:17 UTC against `https://highlinescout.com`. It also supports **Run workflow**
+with an optional `base_url` input. Set the repository Actions variable
+`E2E_BASE_URL` to change the scheduled target. Each run uploads the Playwright
+report and screenshots (plus traces on failure), retained for 14 days. The
+schedule becomes active once the workflow is on the default branch.
+
 ## Caveat
 
 Results are **zones to scout**, not confirmed-riggable lines. Terrain data

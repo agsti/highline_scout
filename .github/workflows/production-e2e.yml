@@ -1,0 +1,59 @@
+name: Production browser smoke test
+
+on:
+  schedule:
+    # Daily at 06:17 UTC, away from the top-of-hour scheduling peak.
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: 'Running deployment URL (defaults to production)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-browser-smoke
+  cancel-in-progress: false
+
+jobs:
+  production_e2e:
+    name: Check density and candidate zones for every country
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      E2E_BASE_URL: ${{ inputs.base_url || vars.E2E_BASE_URL || 'https://highlinescout.com' }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Check all countries on the deployment
+        run: npm run test:e2e -- --retries=0
+
+      - name: Upload browser-test artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          if-no-files-found: ignore
+          retention-days: 14

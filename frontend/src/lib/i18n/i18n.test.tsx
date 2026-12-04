@@ -30,12 +30,12 @@ describe("catalog parity", () => {
     expect(STRINGS.en.densityTooltip).toBe("up to {max}m  high {lenHint}");
   });
 
-  it("discloses cookieless analytics in every language", () => {
-    expect(STRINGS.ca.aboutPrivacy).toMatch(/sense galetes/i);
+  it("discloses popup cookies and country detection in every language", () => {
+    expect(STRINGS.ca.aboutPrivacy).toMatch(/galetes només recorden/i);
     expect(STRINGS.ca.aboutPrivacy).toContain("IPWho");
-    expect(STRINGS.es.aboutPrivacy).toMatch(/sin cookies/i);
+    expect(STRINGS.es.aboutPrivacy).toMatch(/cookies solo recuerdan/i);
     expect(STRINGS.es.aboutPrivacy).toContain("IPWho");
-    expect(STRINGS.en.aboutPrivacy).toMatch(/no cookies/i);
+    expect(STRINGS.en.aboutPrivacy).toMatch(/cookies only remember/i);
     expect(STRINGS.en.aboutPrivacy).toContain("IPWho");
     expect(STRINGS.en.aboutPrivacy).toMatch(/country/i);
     expect(STRINGS.en.aboutPrivacy).toMatch(/not stored/i);

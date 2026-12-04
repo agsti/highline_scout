@@ -39,21 +39,25 @@ function pickInitialRestrictionAreaMode(): RestrictionAreaMode {
   return "exclude";
 }
 
-const NEWSLETTER_FLAG = "newsletterPrompted";
+const DISCLAIMER_COOKIE = "safetyDisclaimerAccepted";
+const NEWSLETTER_COOKIE = "newsletterPrompted";
+const POPUP_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 
-function newsletterAlreadyPrompted(): boolean {
-  try {
-    return window.localStorage.getItem(NEWSLETTER_FLAG) === "1";
-  } catch {
-    return false;
-  }
+function hasPopupCookie(name: string): boolean {
+  return document.cookie.split("; ").includes(`${name}=1`);
 }
 
-function markNewsletterPrompted(): void {
+function setPopupCookie(name: string): void {
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `${name}=1; Path=/; Max-Age=${POPUP_COOKIE_MAX_AGE}; SameSite=Lax${secure}`;
+}
+
+function newsletterAlreadyPrompted(): boolean {
+  if (hasPopupCookie(NEWSLETTER_COOKIE)) return true;
   try {
-    window.localStorage.setItem(NEWSLETTER_FLAG, "1");
+    return window.localStorage.getItem(NEWSLETTER_COOKIE) === "1";
   } catch {
-    // Storage can be unavailable in private mode.
+    return false;
   }
 }
 
@@ -75,12 +79,21 @@ export function App() {
   const [restrictionAreaMode, setRestrictionAreaMode] = useState<RestrictionAreaMode>(
     pickInitialRestrictionAreaMode,
   );
-  const [disclaimerOpen, setDisclaimerOpen] = useState(true);
-  const [newsletterOpen, setNewsletterOpen] = useState(false);
+  const [disclaimerOpen, setDisclaimerOpen] = useState(
+    () => !hasPopupCookie(DISCLAIMER_COOKIE),
+  );
+  const [newsletterOpen, setNewsletterOpen] = useState(
+    () => !disclaimerOpen && !newsletterAlreadyPrompted(),
+  );
   const [aboutOpen, setAboutOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [densityMode, setDensityMode] = useState(false);
+
+  function closeNewsletter() {
+    setPopupCookie(NEWSLETTER_COOKIE);
+    setNewsletterOpen(false);
+  }
 
   const handleError = useCallback((message: string) => {
     setError((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -274,6 +287,7 @@ export function App() {
       <SafetyDisclaimerDialog
         open={disclaimerOpen}
         onAccept={() => {
+          setPopupCookie(DISCLAIMER_COOKIE);
           setDisclaimerOpen(false);
           if (!newsletterAlreadyPrompted()) setNewsletterOpen(true);
         }}
@@ -283,12 +297,9 @@ export function App() {
       />
       <NewsletterDialog
         open={newsletterOpen}
-        onClose={() => setNewsletterOpen(false)}
-        onSubscribed={markNewsletterPrompted}
-        onDismissForever={() => {
-          markNewsletterPrompted();
-          setNewsletterOpen(false);
-        }}
+        onClose={closeNewsletter}
+        onSubscribed={() => setPopupCookie(NEWSLETTER_COOKIE)}
+        onDismissForever={closeNewsletter}
       />
     </>
   );

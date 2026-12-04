@@ -83,16 +83,18 @@ vi.mock("./components/RestrictionLayerControls", () => ({
 
 vi.mock("./components/SafetyDisclaimerDialog", () => ({
   SafetyDisclaimerDialog: ({
+    open,
     onAccept,
     countries = [],
     country = "missing",
     onCountryChange = () => {},
   }: {
+    open: boolean;
     onAccept: () => void;
     countries?: Array<{ id: string }>;
     country?: string;
     onCountryChange?: (country: string) => void;
-  }) => (
+  }) => open && (
     <div>
       <span data-testid="welcome-country">
         {country}:{countries.map((entry) => entry.id).join(",")}
@@ -160,6 +162,8 @@ describe("App", () => {
   afterEach(() => {
     window.localStorage.removeItem("restrictionAreaMode");
     window.localStorage.removeItem("newsletterPrompted");
+    document.cookie = "safetyDisclaimerAccepted=; Path=/; Max-Age=0";
+    document.cookie = "newsletterPrompted=; Path=/; Max-Age=0";
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
@@ -340,6 +344,33 @@ describe("App", () => {
       ).toBeInTheDocument();
     });
 
+    it("keeps both startup dialogs closed after accepting and closing them", async () => {
+      const user = userEvent.setup();
+      const firstVisit = renderApp();
+
+      await user.click(screen.getByRole("button", { name: "I understand" }));
+      await screen.findByRole("dialog");
+      await user.keyboard("{Escape}");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(document.cookie.split("; ")).toContain("safetyDisclaimerAccepted=1");
+      expect(document.cookie.split("; ")).toContain("newsletterPrompted=1");
+      firstVisit.unmount();
+
+      renderApp();
+      await act(async () => {});
+      expect(screen.queryByRole("button", { name: "I understand" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("opens only the newsletter if the disclaimer was already accepted", async () => {
+      document.cookie = "safetyDisclaimerAccepted=1; Path=/";
+      renderApp();
+      await act(async () => {});
+
+      expect(screen.queryByRole("button", { name: "I understand" })).not.toBeInTheDocument();
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
     it("does not open the newsletter when already prompted", async () => {
       window.localStorage.setItem("newsletterPrompted", "1");
       const user = userEvent.setup();
@@ -379,7 +410,7 @@ describe("App", () => {
       expect(
         await screen.findByText(/almost there|ja gairebé|ya casi/i),
       ).toBeInTheDocument();
-      expect(window.localStorage.getItem("newsletterPrompted")).toBe("1");
+      expect(document.cookie.split("; ")).toContain("newsletterPrompted=1");
       fetchMock.mockRestore();
     });
   });

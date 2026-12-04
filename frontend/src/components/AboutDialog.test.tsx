@@ -18,7 +18,7 @@ describe("AboutDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("Highline Scout helps you find spots.");
     expect(dialog).toHaveTextContent("Elevation data © ICGC.");
-    expect(dialog).toHaveTextContent("No cookies, no tracking across visits.");
+    expect(dialog).toHaveTextContent("Cookies only remember whether you accepted the safety disclaimer and dismissed the newsletter prompt.");
   });
 
   it("credits swisstopo and FOEN for Switzerland", () => {

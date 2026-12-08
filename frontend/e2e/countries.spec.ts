@@ -42,7 +42,8 @@ async function zoomIntoHotspot(page: Page, data: MapData): Promise<void> {
   const ranked = data.features.map((feature, index) => ({ index, count: feature.properties.n_pairs }))
     .sort((a, b) => b.count - a.count);
   for (const { index } of ranked) {
-    const box = await paths.nth(index).boundingBox();
+    const path = paths.nth(index);
+    const box = await path.boundingBox();
     if (!box || !map) continue;
     // Clip cells to the map: a coarse density tile can extend off screen.
     const left = Math.max(box.x, map.x + 80);
@@ -50,10 +51,17 @@ async function zoomIntoHotspot(page: Page, data: MapData): Promise<void> {
     const top = Math.max(box.y, map.y + 150);
     const bottom = Math.min(box.y + box.height, map.y + map.height - 100);
     if (right <= left || bottom <= top) continue;
-    await page.mouse.dblclick((left + right) / 2, (top + bottom) / 2);
+    const point = { x: (left + right) / 2, y: (top + bottom) / 2 };
+    // The filter panel and dialogs can cover otherwise visible SVG paths.
+    const receivesPointer = await path.evaluate(
+      (element, { x, y }) => document.elementFromPoint(x, y) === element,
+      point,
+    );
+    if (!receivesPointer) continue;
+    await page.mouse.dblclick(point.x, point.y);
     return;
   }
-  throw new Error("No populated density cell is visible in the map");
+  throw new Error("No populated density cell can receive a click");
 }
 
 test("every available country renders density and candidate line zones", async ({ browser, request }, testInfo) => {
@@ -80,7 +88,7 @@ test("every available country renders density and candidate line zones", async (
         const [west, , east] = country.bounds_lonlat;
         const [initial] = await Promise.all([
           mapResponse(page, country.id, (west + east) / 2),
-          page.goto("/"),
+          page.goto("/", { waitUntil: "domcontentloaded" }),
         ]);
         await page.getByRole("button", { name: "I understand" }).click();
         let response = initial;
@@ -93,6 +101,16 @@ test("every available country renders density and candidate line zones", async (
           ]);
         }
         expect(new URL(response.url()).pathname).toBe("/density");
+        // Ireland can have candidates only below the default exposure filter.
+        if (country.id === "ireland" && response.ok()
+          && ((await response.json()) as DensityFeatureCollection).features.length === 0) {
+          await page.getByTestId("filters-card").getByRole("slider").last().press("Home");
+          [response] = await Promise.all([
+            mapResponse(page, country.id),
+            page.getByRole("button", { name: "Apply filters" }).click(),
+          ]);
+          await page.getByRole("button", { name: "Minimize panel" }).click();
+        }
         let data = await renderedData(page, response);
         await testInfo.attach(`${country.id}-density`, { body: await page.screenshot(), contentType: "image/png" });
 

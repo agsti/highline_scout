@@ -4,6 +4,7 @@ import { AboutDialog } from "./components/AboutDialog";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { AppShell } from "./components/AppShell";
 import { FilterControls, type LengthRange } from "./components/FilterControls";
+import { FiltersPanel } from "./components/FiltersPanel";
 import { MapChrome } from "./components/MapChrome";
 import { MapView } from "./components/map/MapView";
 import { NewsletterDialog } from "./components/NewsletterDialog";
@@ -284,6 +285,7 @@ export function App() {
             country={country}
             countryBounds={countryBounds}
             locationView={locationView}
+            desktopFilters={<FiltersPanel filters={filters} restrictions={restrictions} />}
             onFindMe={findMe}
             locating={locating}
             showAnchors={showAnchors}

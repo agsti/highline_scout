@@ -36,6 +36,7 @@ vi.mock("./components/map/MapView", () => ({
     restrictionLayers,
     restrictionAreaMode,
     country,
+    desktopFilters,
     onMapStatus,
     onError,
   }: {
@@ -44,6 +45,7 @@ vi.mock("./components/map/MapView", () => ({
     restrictionLayers?: Array<{ id: string }>;
     restrictionAreaMode?: string;
     country?: string;
+    desktopFilters?: ReactNode;
     onMapStatus?: (status: string) => void;
     onError?: (message: string) => void;
   }) => {
@@ -59,6 +61,7 @@ vi.mock("./components/map/MapView", () => ({
         <div data-testid="enabled-restrictions">{enabledRestrictions?.join(",") ?? ""}</div>
         <div data-testid="restriction-layer-count">{restrictionLayers?.length ?? 0}</div>
         <div data-testid="restriction-area-mode">{restrictionAreaMode ?? ""}</div>
+        {desktopFilters}
       </div>
     );
   },

@@ -34,7 +34,12 @@ export const STRINGS = {
     aboutDataSwitzerland:
       "Dades d'elevació © swisstopo. Dades d'espais protegits © FOEN.",
     aboutPrivacy:
-      "Recollim estadístiques d'ús anònimes per millorar l'eina. Les galetes només recorden si heu acceptat l’avís de seguretat i si heu tancat la invitació al butlletí. No fem seguiment entre visites. En la primera visita, IPWho rep la vostra adreça IP una sola vegada per triar un país inicial; només retorna el país, i no emmagatzemem ni analitzem aquest resultat.",
+      "Recollim estadístiques d'ús anònimes per millorar l'eina. Les galetes només recorden si heu acceptat l’avís de seguretat i si heu tancat la invitació al butlletí. No fem seguiment entre visites. En la primera visita, IPWho rep la vostra adreça IP una sola vegada per triar un país inicial; només retorna el país, i no emmagatzemem ni analitzem aquest resultat. Quan cerques un lloc al mapa, Geoapify rep el text de la cerca i el centre del mapa.",
+    placeSearch: "Cerca un lloc",
+    placeSearchClose: "Tanca la cerca",
+    placeSearchEmpty: "No s’ha trobat cap lloc.",
+    placeSearchError: "La cerca no està disponible. Torna-ho a provar.",
+    placeSearchCredit: "Amb tecnologia de Geoapify",
     close: "Tanca",
     zoomIn: "Amplia",
     zoomOut: "Redueix",
@@ -137,7 +142,12 @@ export const STRINGS = {
     aboutDataSwitzerland:
       "Datos de elevación © swisstopo. Datos de espacios protegidos © FOEN.",
     aboutPrivacy:
-      "Recogemos estadísticas de uso anónimas para mejorar la herramienta. En la primera visita, IPWho recibe tu dirección IP una sola vez para elegir un país inicial; solo devuelve el país, y no almacenamos ni analizamos ese resultado. Las cookies solo recuerdan si habéis aceptado el aviso de seguridad y si habéis cerrado la invitación al boletín. No hacemos seguimiento entre visitas.",
+      "Recogemos estadísticas de uso anónimas para mejorar la herramienta. En la primera visita, IPWho recibe tu dirección IP una sola vez para elegir un país inicial; solo devuelve el país, y no almacenamos ni analizamos ese resultado. Las cookies solo recuerdan si habéis aceptado el aviso de seguridad y si habéis cerrado la invitación al boletín. No hacemos seguimiento entre visitas. Cuando buscas un lugar en el mapa, Geoapify recibe el texto de búsqueda y el centro del mapa.",
+    placeSearch: "Buscar un lugar",
+    placeSearchClose: "Cerrar búsqueda",
+    placeSearchEmpty: "No se encontró ningún lugar.",
+    placeSearchError: "La búsqueda no está disponible. Inténtalo de nuevo.",
+    placeSearchCredit: "Con tecnología de Geoapify",
     close: "Cerrar",
     zoomIn: "Acercar",
     zoomOut: "Alejar",
@@ -240,7 +250,12 @@ export const STRINGS = {
     aboutDataSwitzerland:
       "Elevation data © swisstopo. Protected-area data © FOEN.",
     aboutPrivacy:
-      "We collect anonymous usage stats to improve the tool. Cookies only remember whether you accepted the safety disclaimer and dismissed the newsletter prompt. We do not track you across visits. On a first visit, IPWho receives your IP address once to choose an initial country; it returns only the country, and the result is not stored or analysed.",
+      "We collect anonymous usage stats to improve the tool. Cookies only remember whether you accepted the safety disclaimer and dismissed the newsletter prompt. We do not track you across visits. On a first visit, IPWho receives your IP address once to choose an initial country; it returns only the country, and the result is not stored or analysed. When you search for a place on the map, Geoapify receives your search text and the map center.",
+    placeSearch: "Search for a place",
+    placeSearchClose: "Close search",
+    placeSearchEmpty: "No places found.",
+    placeSearchError: "Search is unavailable. Try again.",
+    placeSearchCredit: "Powered by Geoapify",
     close: "Close",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",

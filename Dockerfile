@@ -9,6 +9,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
+ARG VITE_GEOAPIFY_API_KEY
 RUN npm run build
 
 # Build stage: resolve dependencies into a venv using uv + the locked versions.

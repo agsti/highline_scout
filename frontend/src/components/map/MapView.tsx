@@ -1,6 +1,6 @@
 import L from "leaflet";
 import { Loader2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { captureMapSettled } from "@/lib/analytics";
 import { bboxLonLatParam, type MapViewState } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
@@ -10,12 +10,14 @@ import type {
   RestrictionLayerMeta,
 } from "@/types/highliner";
 import { MapContextMenu, type ContextMenuPoint } from "./MapContextMenu";
+import { PlaceSearch } from "./PlaceSearch";
 import { useAnchorLayer } from "./useAnchorLayer";
 import { useLeafletMap } from "./useLeafletMap";
 import { useRestrictionLayer } from "./useRestrictionLayer";
 import { useZoneDensityLayer } from "./useZoneDensityLayer";
 import { ZoomControls } from "./ZoomControls";
 
+const GEOAPIFY_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY?.trim();
 const MOBILE_QUERY = "(max-width: 767px)";
 
 interface MapViewProps {
@@ -25,6 +27,7 @@ interface MapViewProps {
   country?: string;
   countryBounds?: [number, number, number, number];
   locationView?: MapViewState;
+  desktopFilters?: ReactNode;
   onFindMe?: () => void;
   locating?: boolean;
   showAnchors: boolean;
@@ -47,6 +50,7 @@ export function MapView({
   country = "spain",
   countryBounds,
   locationView,
+  desktopFilters,
   onFindMe,
   locating,
   showAnchors,
@@ -64,6 +68,7 @@ export function MapView({
   const { lang, t } = useI18n();
   const [mapElement, setMapElement] = useState<HTMLDivElement | null>(null);
   const mapForContextRef = useRef<L.Map | null>(null);
+  const searchMarker = useRef<L.CircleMarker | null>(null);
   const keepContextMenuForMoveRef = useRef(false);
   const [contextMenu, setContextMenu] = useState<ContextMenuPoint | null>(null);
   const [restrictionFeatures, setRestrictionFeatures] = useState<RestrictionFeatureCollection>({
@@ -124,6 +129,25 @@ export function MapView({
     onContextMenu: setContextMenuFromLeafletEvent,
   });
 
+  const getSearchCenter = useCallback(() => mapRef.current?.getCenter(), [mapRef]);
+
+  function selectPlace(point: [number, number]) {
+    const map = mapRef.current;
+    if (!map) return;
+    searchMarker.current?.remove();
+    searchMarker.current = L.circleMarker(point, {
+      pane: "markerPane",
+      radius: 8,
+      color: "#fff",
+      weight: 2,
+      fillColor: "#c02638",
+      fillOpacity: 1,
+      interactive: false,
+      attribution: '<a href="https://www.geoapify.com/">Geoapify</a>',
+    }).addTo(map);
+    map.setView(point, Math.max(14, map.getZoom()));
+  }
+
   const { isLoading } = useZoneDensityLayer({
     mapRef,
     viewportRevision,
@@ -173,6 +197,12 @@ export function MapView({
   return (
     <div className="relative h-full w-full">
       <div ref={setMapElementRef} className="h-full w-full" />
+      <div className="pointer-events-none absolute inset-x-3 top-[78px] z-[1001] flex max-w-sm flex-col gap-2 md:left-4 md:right-auto md:top-[76px] md:z-[1000] md:w-[296px]">
+        {GEOAPIFY_KEY && (
+          <PlaceSearch apiKey={GEOAPIFY_KEY} getCenter={getSearchCenter} onSelect={selectPlace} />
+        )}
+        {desktopFilters}
+      </div>
       {isLoading ? (
         <div
           data-testid="map-spinner"
@@ -188,6 +218,7 @@ export function MapView({
       ) : null}
       <MapContextMenu point={contextMenu} t={t} onDismiss={() => setContextMenu(null)} />
       <ZoomControls
+        belowPlaceSearch={Boolean(GEOAPIFY_KEY)}
         onFindMe={onFindMe}
         locating={locating}
         onZoomIn={() => mapRef.current?.zoomIn()}

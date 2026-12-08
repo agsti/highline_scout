@@ -13,7 +13,7 @@ export function FiltersPanel({ filters, restrictions }: FiltersPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="absolute left-4 top-[76px] z-[1000] hidden w-[296px] md:block">
+    <div className="pointer-events-auto hidden md:block">
       <div
         data-testid="filters-card"
         className={cn(

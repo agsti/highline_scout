@@ -11,6 +11,8 @@ __pycache__/
 .worktrees/
 .runs/
 frontend/node_modules/
+frontend/.env.local
+frontend/.env.*.local
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/

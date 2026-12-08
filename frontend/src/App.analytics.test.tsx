@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { I18nProvider } from "./lib/i18n";
@@ -31,7 +32,9 @@ vi.mock("./lib/api", () => ({
 vi.mock("./lib/countrySelection", () => countryMocks);
 
 vi.mock("./components/map/MapView", () => ({
-  MapView: () => <div data-testid="map" />,
+  MapView: ({ desktopFilters }: { desktopFilters?: ReactNode }) => (
+    <div data-testid="map">{desktopFilters}</div>
+  ),
 }));
 
 vi.mock("./components/SafetyDisclaimerDialog", () => ({

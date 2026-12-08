@@ -1,9 +1,11 @@
 import { Crosshair, Loader2, Minus, Plus } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 interface ZoomControlsProps {
   onFindMe?: () => void;
   locating?: boolean;
+  belowPlaceSearch?: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
 }
@@ -16,11 +18,15 @@ export function ZoomControls({
   onZoomOut,
   onFindMe,
   locating,
+  belowPlaceSearch,
 }: ZoomControlsProps) {
   const { t } = useI18n();
 
   return (
-    <div className="absolute left-3 top-[78px] z-[1000] flex flex-col overflow-hidden rounded-[10px] bg-card shadow-zoom md:bottom-10 md:left-auto md:right-4 md:top-auto">
+    <div className={cn(
+      "absolute left-3 z-[1000] flex flex-col overflow-hidden rounded-[10px] bg-card shadow-zoom md:bottom-10 md:left-auto md:right-4 md:top-auto",
+      belowPlaceSearch ? "top-[126px]" : "top-[78px]",
+    )}>
       <button type="button" aria-label={t("zoomIn")} onClick={onZoomIn} className={BUTTON}>
         <Plus className="h-4 w-4" aria-hidden />
       </button>

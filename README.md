@@ -44,6 +44,15 @@ This project uses [`uv`](https://docs.astral.sh/uv/). The geospatial stack
 
 Tune extraction/pairing defaults in `highliner/core/config.py`.
 
+### Place search
+
+Set `VITE_GEOAPIFY_API_KEY` in `frontend/.env.local` and restart Vite to
+enable place autocomplete. For GitHub Actions image builds, set the repository
+Actions variable with the same name. For manual image builds, pass it as a
+Docker build argument. Vite embeds the key in the browser bundle, so restrict
+it in Geoapify to the allowed website origins, including the local Vite origin
+for development. Without a key, the search control is hidden.
+
 ## Protected-area overlays
 
 The map can overlay Catalan protected-area boundaries (Natura 2000 ZEC/ZEPA,

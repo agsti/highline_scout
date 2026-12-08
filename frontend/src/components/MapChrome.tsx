@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { CaveatChip } from "./CaveatChip";
 import { ErrorToast } from "./ErrorToast";
 import { FilterPill } from "./FilterPill";
-import { FiltersPanel } from "./FiltersPanel";
 import { FloatingNav } from "./FloatingNav";
 import { LineChanceMeter } from "./LineChanceMeter";
 import { MobileControlSheet } from "./MobileControlSheet";
@@ -44,10 +43,6 @@ export function MapChrome(props: MapChromeProps) {
         onNewsletter={props.onNewsletter}
         restrictionAreaMode={props.restrictionAreaMode}
         onRestrictionAreaModeChange={props.onRestrictionAreaModeChange}
-      />
-      <FiltersPanel
-        filters={props.filters}
-        restrictions={props.restrictions}
       />
       <CaveatChip />
       <ZoomHintToast active={props.densityMode} />

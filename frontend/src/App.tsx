@@ -18,12 +18,19 @@ import {
   readSavedCountry,
   saveCountry,
 } from "./lib/countrySelection";
-import { bboxLonLatParam } from "./lib/geo";
+import { bboxLonLatParam, type MapViewState } from "./lib/geo";
 import { useI18n } from "./lib/i18n";
 import type { CountryEntry, RestrictionAreaMode, RestrictionLayerMeta } from "./types/highliner";
 
 const DEFAULT_LENGTH_RANGE: LengthRange = [20, 150];
 const DEFAULT_MIN_EXPOSURE = 30;
+const LOCATION_ZOOM = 13;
+
+function clearLinkedViewport() {
+  const url = new URL(window.location.href);
+  for (const key of ["lat", "lng", "z"]) url.searchParams.delete(key);
+  window.history.replaceState(window.history.state, "", url);
+}
 
 function isRestrictionAreaMode(value: string | null): value is RestrictionAreaMode {
   return value === "informative" || value === "exclude";
@@ -73,6 +80,8 @@ export function App() {
   const [showAnchors, setShowAnchors] = useState(false);
   const [restrictionLayers, setRestrictionLayers] = useState<RestrictionLayerMeta[]>([]);
   const [countries, setCountries] = useState<CountryEntry[]>([]);
+  const [locating, setLocating] = useState(false);
+  const [locationView, setLocationView] = useState<MapViewState>();
   const [country, setCountry] = useState("spain");
   const manualCountryRef = useRef(false);
   const [enabledRestrictions, setEnabledRestrictions] = useState<string[]>([]);
@@ -123,7 +132,9 @@ export function App() {
 
     fetchCountries(catalogController.signal)
       .then(async (available) => {
+        if (catalogController.signal.aborted) return;
         setCountries(available);
+        if (manualCountryRef.current) return;
         const saved = readSavedCountry(available);
         if (saved) {
           setCountry(saved);
@@ -133,7 +144,7 @@ export function App() {
         detectionController = new AbortController();
         detectionTimeout = window.setTimeout(() => detectionController?.abort(), 2_000);
         const detected = await detectCountry(available, detectionController.signal);
-        if (detected && !manualCountryRef.current) setCountry(detected);
+        if (detected && !catalogController.signal.aborted && !manualCountryRef.current) setCountry(detected);
       })
       .catch((error) => {
         if (error.name !== "AbortError") {
@@ -153,11 +164,36 @@ export function App() {
 
   const handleCountryChange = useCallback((next: string) => {
     manualCountryRef.current = true;
+    clearLinkedViewport();
+    setLocationView(undefined);
     saveCountry(next);
     setCountry(next);
     setEnabledRestrictions([]);
     setRestrictionLayers([]);
   }, []);
+
+  function findMe() {
+    const geolocation = navigator.geolocation;
+    if (!geolocation) {
+      handleError(t("locationUnavailable"));
+      return;
+    }
+    setLocating(true);
+    geolocation.getCurrentPosition(
+      ({ coords: { latitude, longitude } }) => {
+        setLocating(false);
+        manualCountryRef.current = true;
+        clearLinkedViewport();
+        setLocationView({ center: [latitude, longitude], zoom: LOCATION_ZOOM });
+      },
+      (error) => {
+        setLocating(false);
+        handleError(tRef.current(error.code === 1 ? "locationDenied" : "locationUnavailable"));
+      },
+      { timeout: 10_000 },
+    );
+  }
+
   const countryBounds = countries.find((entry) => entry.id === country)?.bounds_lonlat;
 
   const handleViewportChange = useCallback((map: L.Map) => {
@@ -247,6 +283,9 @@ export function App() {
             minExposure={appliedMinExposure}
             country={country}
             countryBounds={countryBounds}
+            locationView={locationView}
+            onFindMe={findMe}
+            locating={locating}
             showAnchors={showAnchors}
             restrictionAreaMode={restrictionAreaMode}
             enabledRestrictions={enabledRestrictions}

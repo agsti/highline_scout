@@ -18,12 +18,14 @@ export function useLeafletMap(options: {
   t: T;
   lang: Lang;
   countryBounds?: [number, number, number, number];
+  locationView?: MapViewState;
   onViewportChange: (map: L.Map) => void;
   onViewStateChange?: (view: MapViewState) => void;
   onMapSettled: (map: L.Map) => void;
   onContextMenu: (event: L.LeafletMouseEvent) => void;
 }): LeafletMapState {
   const mapRef = useRef<L.Map | null>(null);
+  const locationMarkerRef = useRef<L.Marker | null>(null);
   const callbacksRef = useRef(options);
   const [viewportRevision, setViewportRevision] = useState(0);
 
@@ -59,16 +61,50 @@ export function useLeafletMap(options: {
 
     return () => {
       map.remove();
+      locationMarkerRef.current = null;
       mapRef.current = null;
     };
   }, [options.element]);
 
   useEffect(() => {
     const map = mapRef.current;
+    if (!map) return;
+    const view = options.locationView;
+    if (view) {
+      map.setView(view.center, view.zoom, { animate: false });
+      return;
+    }
     const bounds = options.countryBounds;
-    if (!map || !bounds) return;
+    if (!bounds) return;
     map.fitBounds([[bounds[1], bounds[0]], [bounds[3], bounds[2]]]);
-  }, [options.countryBounds]);
+  }, [options.countryBounds, options.element, options.locationView]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const view = options.locationView;
+    if (!map || !view) return;
+
+    const marker = locationMarkerRef.current;
+    if (marker) {
+      marker.setLatLng(view.center);
+      return;
+    }
+
+    locationMarkerRef.current = L.marker(view.center, {
+      icon: L.divIcon({
+        className: "rounded-full border-2 border-white bg-blue-600 shadow-md",
+        iconSize: [16, 16],
+      }),
+      interactive: false,
+      keyboard: false,
+    }).addTo(map);
+  }, [options.element, options.locationView]);
+
+  useEffect(() => {
+    const icon = locationMarkerRef.current?.getElement();
+    icon?.setAttribute("role", "img");
+    icon?.setAttribute("aria-label", options.t("yourLocation"));
+  }, [options.element, options.locationView, options.t]);
 
   return { mapRef, viewportRevision };
 }

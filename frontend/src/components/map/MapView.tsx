@@ -24,6 +24,9 @@ interface MapViewProps {
   minExposure: number;
   country?: string;
   countryBounds?: [number, number, number, number];
+  locationView?: MapViewState;
+  onFindMe?: () => void;
+  locating?: boolean;
   showAnchors: boolean;
   restrictionAreaMode: RestrictionAreaMode;
   enabledRestrictions: string[];
@@ -43,6 +46,9 @@ export function MapView({
   minExposure,
   country = "spain",
   countryBounds,
+  locationView,
+  onFindMe,
+  locating,
   showAnchors,
   restrictionAreaMode,
   enabledRestrictions,
@@ -111,6 +117,7 @@ export function MapView({
     t,
     lang,
     countryBounds,
+    locationView,
     onViewportChange: handleViewportChange,
     onViewStateChange,
     onMapSettled,
@@ -181,6 +188,8 @@ export function MapView({
       ) : null}
       <MapContextMenu point={contextMenu} t={t} onDismiss={() => setContextMenu(null)} />
       <ZoomControls
+        onFindMe={onFindMe}
+        locating={locating}
         onZoomIn={() => mapRef.current?.zoomIn()}
         onZoomOut={() => mapRef.current?.zoomOut()}
       />

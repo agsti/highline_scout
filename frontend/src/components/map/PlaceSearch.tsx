@@ -1,6 +1,7 @@
 import { Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { capture } from "@/lib/analytics";
 import { useI18n, type StringKey } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +80,7 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
   const fieldId = useId();
   const toggleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchAttempted = useRef(false);
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -92,6 +94,7 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
     const { signal } = controller;
 
     async function search() {
+      searchAttempted.current = true;
       const params = new URLSearchParams({ text, apiKey, lang, limit: "15", format: "json" });
       const center = getCenter();
       if (center) params.set("bias", `proximity:${center.lng},${center.lat}`);
@@ -121,7 +124,27 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
     };
   }, [apiKey, getCenter, lang, open, text]);
 
-  function closeSearch() {
+  function finishSearch(selected?: Place) {
+    if (!selected && !searchAttempted.current) return;
+    searchAttempted.current = false;
+
+    if (selected) {
+      capture("place_search_completed", {
+        outcome: "selected",
+        result_count: places.length,
+        result_position: places.indexOf(selected) + 1,
+        result_kind: isGeographicFeature(selected) ? "feature" : "locality",
+      });
+      return;
+    }
+
+    const outcome = status === "placeSearchEmpty" ? "no_results"
+      : status === "placeSearchError" ? "error" : "dismissed";
+    capture("place_search_completed", { outcome, result_count: places.length });
+  }
+
+  function closeSearch(selected?: Place) {
+    finishSearch(selected);
     const toggle = toggleRef.current;
     if (expanded && toggle?.getClientRects().length) {
       toggle.focus();
@@ -145,7 +168,7 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
   }
 
   function select(place: Place) {
-    closeSearch();
+    closeSearch(place);
     setQuery(place.formatted);
     onSelect([place.lat, place.lon]);
   }
@@ -156,7 +179,10 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
       aria-label={t("placeSearch")}
       className="ph-no-capture relative z-10"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          finishSearch();
+          setOpen(false);
+        }
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape" && (open || expanded)) {

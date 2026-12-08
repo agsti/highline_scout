@@ -4,8 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import { PlaceSearch } from "./PlaceSearch";
 
+const { capture } = vi.hoisted(() => ({ capture: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ capture }));
+
 afterEach(() => {
   cleanup();
+  capture.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -32,10 +36,47 @@ it("biases autocomplete toward the map and passes the selected point in Leaflet 
   expect(featureUrl.searchParams.get("type")).toBe("amenity");
   expect(url.searchParams.get("text")).toBe("Montserrat");
   expect(url.searchParams.get("bias")).toBe("proximity:2,41");
+  expect(capture).not.toHaveBeenCalled();
   await user.click(result);
   expect(onSelect).toHaveBeenCalledWith([41.59, 1.83]);
+  expect(capture.mock.calls).toEqual([["place_search_completed", {
+    outcome: "selected",
+    result_count: 1,
+    result_position: 1,
+    result_kind: "locality",
+  }]]);
   expect(screen.queryByRole("button", { name: "Montserrat, Catalunya" })).toBeNull();
   await waitFor(() => expect(screen.getByRole("searchbox")).toHaveValue("Montserrat, Catalunya"));
+});
+
+it.each([
+  { ok: true, outcome: "no_results" },
+  { ok: false, outcome: "error" },
+])("reports $outcome once when leaving search", async ({ ok, outcome }) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+    ok,
+    json: async () => ({ results: [] }),
+  }));
+  const user = userEvent.setup();
+  render(
+    <I18nProvider>
+      <PlaceSearch apiKey="test" getCenter={() => undefined} onSelect={vi.fn()} />
+      <button type="button">Outside search</button>
+    </I18nProvider>,
+  );
+  await user.type(screen.getByRole("searchbox"), "Some peak");
+  await waitFor(() => {
+    expect(screen.getByRole("status")).toHaveTextContent(
+      ok ? "No places found." : "Search is unavailable.",
+    );
+  });
+  expect(capture).not.toHaveBeenCalled();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("button", { name: "Outside search" }));
+  expect(capture.mock.calls).toEqual([["place_search_completed", {
+    outcome,
+    result_count: 0,
+  }]]);
 });
 
 it.each([

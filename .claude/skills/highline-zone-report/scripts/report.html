@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>{{LEAFLET_CSS}}</style>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2e9;color:#242b24;font:16px/1.5 system-ui,sans-serif}
+main{max-width:65rem;margin:auto;padding:clamp(1rem,5vw,3rem)}h1{font:700 clamp(2rem,6vw,4rem)/1.04 Georgia,serif;margin:0 0 .7rem}
+#map{height:clamp(23rem,56vh,36rem);background:#dce7e9;border:1px solid #9cadac}
+nav{display:flex;flex-wrap:wrap;gap:.7rem;margin:1rem 0}button{font:inherit;padding:.3rem .6rem;color:inherit;cursor:pointer}
+#zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}
+article{border:1px solid #bdc7ba;padding:1rem;background:#fffdf5}h2{font-size:1.2rem;margin:0}
+figure{margin:1rem 0}img{max-width:100%}figure img{display:block;width:100%;height:auto}figcaption{font-size:.875rem}
+a{color:#245235}.rank{display:grid;place-items:center;background:#214f3a;color:white;border:2px solid white;border-radius:50%;font-weight:700}
+.place{background:none;border:0;box-shadow:none;padding:0;font-weight:700;text-shadow:0 0 4px white,0 0 4px white}.place::before{display:none}
+</style></head>
+<body><main>
+<h1>{{TITLE}}</h1>
+<p id="summary"></p>
+<nav aria-label="Map controls"><button id="fit" type="button">Fit ranked zones</button></nav>
+<div id="map" aria-label="Interactive map of ranked scouting zones"></div>
+<p>Peak exposure is the drop from the lower anchor to the lowest modeled surface sampled beneath an eligible span. These are terrain-derived scouting zones.</p>
+<div id="zones"></div>
+</main>
+<script>{{LEAFLET_JS}}</script>
+<script>
+const report = {{REPORT}};
+function add(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function link(parent, text, url) {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
+  add(parent, 'a', text).href = url;
+}
+const meter = value => value.toLocaleString('en', {maximumFractionDigits: 1}) + ' m';
+const spanRange = report.maxLength === null ? 'above ' + meter(report.minLength)
+  : 'above ' + meter(report.minLength) + ' and up to ' + meter(report.maxLength);
+const closest = report.closest === null ? '' : ' Closest boundaries: ' + meter(report.closest) + ' apart.';
+document.querySelector('#summary').textContent =
+  report.zones.length + ' of ' + report.requestedCount + ' requested zones for spans ' + spanRange
+  + ' with a minimum separation of ' + meter(report.spacing) + '.' + closest;
+
+const map = L.map('map').setView([0, 0], 2);
+L.control.scale({imperial:false}).addTo(map);
+const group = L.featureGroup().addTo(map);
+const controls = document.querySelector('nav');
+if (report.map.relief) {
+  const pane = map.createPane('relief');
+  pane.style.zIndex = '250';
+  const {image, bounds} = report.map.relief;
+  L.imageOverlay(image, bounds, {pane:'relief',interactive:false}).addTo(map);
+  link(controls, 'Relief source', report.map.reliefSource);
+}
+if (report.map.boundary) {
+  const outline = L.geoJSON(report.map.boundary, {
+    interactive:false, style:{color:'#6c8481',weight:1.5,fill:false}
+  }).addTo(map);
+  const overview = add(controls, 'button', 'Regional overview');
+  overview.type = 'button';
+  overview.onclick = () => map.fitBounds(outline.getBounds(), {padding:[20,20]});
+  link(controls, 'Boundary source', report.map.boundarySource);
+}
+for (const place of report.map.places ?? []) {
+  const text = document.createElement('span');
+  text.textContent = place.name;
+  L.circleMarker([place.lat,place.lon], {radius:2,interactive:false}).addTo(map)
+    .bindTooltip(text, {permanent:true,direction:'right',className:'place'});
+}
+function addPhoto(card, photo) {
+  if (!photo) return;
+  if (!photo.image) {
+    link(card, 'View photo at source', photo.source);
+    if (photo.caption) add(card, 'p', photo.caption);
+    return;
+  }
+  const figure = add(card, 'figure', '');
+  const image = add(figure, 'img', '');
+  image.src = photo.image;
+  image.alt = photo.alt;
+  const caption = add(figure, 'figcaption', photo.caption + ' Photo by ' + photo.creator + '. ');
+  link(caption, 'Original photo', photo.source);
+  caption.append(' · ');
+  link(caption, photo.license, photo.license_url);
+}
+report.zones.forEach((zone, index) => {
+  const details = report.context[index];
+  const rank = index + 1;
+  const title = 'Zone ' + rank + (details.feature ? ' · Near ' + details.feature : '');
+  const polygon = L.polygon(zone.polygon.map(([lon,lat]) => [lat,lon]), {
+    color:'#9a321f',weight:2,fillOpacity:.4
+  }).addTo(group);
+  const marker = L.marker(zone.center, {title, icon:L.divIcon({
+    className:'rank',html:String(rank),iconSize:[26,26]
+  })}).addTo(map);
+  const popup = document.createElement('span');
+  popup.textContent = title + ' · ' + meter(zone.peak) + ' peak exposure';
+  marker.bindPopup(popup);
+  const card = add(document.querySelector('#zones'), 'article', '');
+  add(card,'h2',title);
+  add(card,'p',meter(zone.peak) + ' peak exposure · ' + meter(zone.minLength) + '–' + meter(zone.maxLength) + ' spans');
+  const zoom = add(card,'button','Zoom to zone ' + rank);
+  zoom.type = 'button';
+  zoom.onclick = () => {
+    map.fitBounds(polygon.getBounds(), {padding:[45,45],maxZoom:17,animate:false});
+    marker.openPopup();
+  };
+  if (details.feature_url) {
+    const source = add(card,'p','');
+    link(source,'Feature source',details.feature_url);
+  }
+  addPhoto(card,details.photo);
+});
+const fit = document.querySelector('#fit');
+fit.disabled = !group.getBounds().isValid();
+fit.onclick = () => map.fitBounds(group.getBounds(), {padding:[35,35],maxZoom:14});
+if (!fit.disabled) fit.click();
+</script></body></html>

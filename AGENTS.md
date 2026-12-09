@@ -14,6 +14,7 @@ work that matches a skill's description, read and follow its `SKILL.md`:
   additions from explicit GitHub issue numbers.
 - `.claude/skills/running-prs-on-ovh/SKILL.md` — run a PR's commands on
   OVHcloud AI Training, check on spawned jobs, and retrieve their output.
+- `.claude/skills/highline-zone-report/SKILL.md` — generate ranked scouting-zone HTML maps with sourced place names and photos.
 
 This applies to Codex as well as Claude. Keep skills in this shared location;
 do not copy them into a user-level skills directory.
@@ -27,6 +28,9 @@ each other across a riggable gap, and clusters the pairs into **zones** rendered
 on a web map. Results are *zones to scout*, never confirmed-riggable lines.
 
 ## Setup & commands
+
+For production checks, connect to the Alpine VM with `ssh root@192.168.1.70`
+and omit the `BatchMode` option so SSH can prompt for authentication.
 
 Uses [`uv`](https://docs.astral.sh/uv/). The geospatial stack (rasterio,
 geopandas, pyproj) needs Python with available wheels — use a managed 3.12; the
@@ -290,9 +294,15 @@ region requests use that index, including its on-disk country.
     data/<country>/<region>/tiles/                       transient DTM tile cache, deleted once a chunk finishes
     data/<country>/<region>/density/z{z}.npz             zoomed-out density pyramid (optional, `etl-density <country> <workers>`)
     data/<country>/restrictions/<id>.parquet             protected-area overlays (national per country)
+    data/<country>/display_name                          Optional UTF-8 label shown in both country selectors
     data/<country>/country_code                          ISO 3166-1 alpha-2 code for automatic initial-country selection
     cache/<country>/mdt05_tiles/                         persistent CNIG MDT05 sheet cache (national, cross-region)
     cache/<country>/mdt05_sheet_index/                   cached CNIG sheet-index catalog queries
+
+For example, put `United Kingdom` in `data/united_kingdom/display_name` and
+restart the server to refresh its cached country list. Countries without a
+display name get a label from the directory ID, so `french_polynesia` appears
+as `French Polynesia`.
 
 A missing or invalid country code preserves manual availability but excludes the
 country from IP-based automatic selection.

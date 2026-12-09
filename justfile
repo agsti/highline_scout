@@ -89,16 +89,21 @@ update:
 # Chunk precompute, retried until it exits 0. A finished chunk's pair partition
 # makes it a no-op on the next pass, so a transient DTM/network failure (an
 # exhausted rate-limit retry, a dropped connection) just resumes from where it
-# stopped. Extra args pass through, e.g.: just etl-chunk united_states 10 --only california
+# stopped. Backoff doubles from 15s up to 15 minutes.
+# Extra args pass through, e.g.: just etl-chunk united_states 10 --only california
 etl-chunk country concurrency *args:
     #!/usr/bin/env bash
     set -uo pipefail
     attempt=1
+    delay=15
     until uv run python -m highliner.etls.chunk.{{country}} --workers {{concurrency}} {{args}}; do
-        delay=$((15 * attempt))
         echo "etl-chunk {{country}}: attempt ${attempt} exited non-zero; resuming in ${delay}s (Ctrl-C to stop)..." >&2
         attempt=$((attempt + 1))
         sleep "$delay"
+        delay=$((delay * 2))
+        if (( delay > 900 )); then
+            delay=900
+        fi
     done
 
 etl-density country concurrency:

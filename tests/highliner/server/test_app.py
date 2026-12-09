@@ -21,6 +21,19 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app_module.create_app(data_dir=tmp_path))
 
 
+@pytest.mark.parametrize("path", ["/", "/map/spain"])
+def test_map_shell_exposes_the_configured_browser_key(
+        client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    monkeypatch.setenv("VITE_GEOAPIFY_API_KEY", ' test"&key ')
+    response = client.get(path)
+    assert response.status_code == 200
+    assert ('<meta name="highliner-geoapify-key" content="test&quot;&amp;key">'
+            in response.text)
+
+    monkeypatch.delenv("VITE_GEOAPIFY_API_KEY")
+    assert "highliner-geoapify-key" not in client.get(path).text
+
+
 def test_sitemap_lists_only_public_urls(client: TestClient) -> None:
     robots = client.get("/robots.txt")
     assert robots.status_code == 200

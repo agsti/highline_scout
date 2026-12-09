@@ -68,3 +68,25 @@ describe("createZoneLayer", () => {
     expect(captureMock).not.toHaveBeenCalled();
   });
 });
+
+it("submits the zone center and acknowledges the saved report", async () => {
+  const post = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  try {
+    const { layer } = bindZone();
+    const renderPopup = vi.mocked(layer.bindPopup).mock.calls[0][0] as () => HTMLElement;
+    const button = renderPopup().querySelector("button")!;
+    expect(button.textContent).toBe("rigHere");
+    button.click();
+    expect(button.disabled).toBe(true);
+    await vi.waitFor(() => expect(button.textContent).toBe("rigSaved"));
+    expect(captureMock.mock.calls).toEqual([["rig_report_clicked", undefined]]);
+    const [url, options] = post.mock.calls[0];
+    expect(url).toBe("/rig-reports");
+    expect(options?.method).toBe("POST");
+    const location = JSON.parse(String(options?.body));
+    expect(location.latitude).toBeCloseTo(41.605);
+    expect(location.longitude).toBeCloseTo(1.805);
+  } finally {
+    post.mockRestore();
+  }
+});

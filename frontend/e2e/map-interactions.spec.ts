@@ -7,6 +7,25 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+test("clicking a hotspot zooms in, then clicking a zone opens its details at that zoom", async ({ page }) => {
+  await page.goto("/map/spain?lat=41.59&lng=1.83&z=12");
+  await page.getByRole("button", { name: "I understand" }).click();
+  const paths = page.locator(".leaflet-overlay-pane path");
+  await expect(paths).toHaveCount(1);
+
+  const zonesResponse = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/zones" && response.ok(),
+  );
+  await Promise.all([zonesResponse, paths.first().click()]);
+  await expect(paths).toHaveCount(2);
+  const zone = paths.first();
+  const zoneWidth = () => zone.evaluate((path) => (path as SVGPathElement).getBBox().width);
+  const widthBeforeClick = await zoneWidth();
+  await zone.click();
+  await expect(page.locator(".leaflet-popup-content")).toContainText("height");
+  expect(await zoneWidth()).toBeCloseTo(widthBeforeClick);
+});
+
 test("map interactions", async ({ page }) => {
   const initialDensityResponse = page.waitForResponse((response) => {
     const url = new URL(response.url());

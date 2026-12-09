@@ -1,12 +1,14 @@
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from html import escape
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
@@ -26,6 +28,7 @@ from highliner.server.router import (
     health,
     regions,
     restrictions,
+    rig_reports,
     subscribe,
     zones,
 )
@@ -167,6 +170,31 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     shutdown_telemetry()
 
 
+def _mount_frontend(app: FastAPI) -> None:
+    frontend_dir = _frontend_dir()
+    index_html = frontend_dir / "index.html"
+    if index_html.is_file():
+        def map_shell() -> Response:
+            geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
+            if not geoapify_key:
+                return FileResponse(index_html)
+            meta = (
+                '<meta name="highliner-geoapify-key" '
+                f'content="{escape(geoapify_key, quote=True)}">'
+            )
+            shell = index_html.read_text(encoding="utf-8").replace(
+                "</head>", f"{meta}</head>", 1,
+            )
+            return HTMLResponse(shell, headers={"Cache-Control": "no-cache"})
+
+        for path in ("/", "/index.html", "/map/{country}"):
+            app.add_api_route(path, map_shell, methods=["GET", "HEAD"],
+                              include_in_schema=False)
+    if frontend_dir.exists():
+        app.mount("/", StaticFiles(directory=frontend_dir, html=True),
+                  name="frontend")
+
+
 def create_app(data_dir: Path | None = None) -> FastAPI:
     data_dir = Path(data_dir or config.DATA_DIR)
 
@@ -184,7 +212,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     app.state.data_dir = data_dir
 
     for module in (health, countries, regions, zones, anchors, density,
-                   restrictions, feedback, subscribe):
+                   restrictions, feedback, subscribe, rig_reports):
         app.include_router(module.router)
 
     # For SEO: make crawler rules and the sitemap discoverable at standard paths.
@@ -233,10 +261,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         known_paths=api_paths(app),
     )
 
-    frontend_dir = _frontend_dir()
-    if frontend_dir.exists():
-        app.mount("/", StaticFiles(directory=frontend_dir, html=True),
-                  name="frontend")
+    _mount_frontend(app)
 
     return app
 

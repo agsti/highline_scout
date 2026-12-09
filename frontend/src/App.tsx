@@ -83,7 +83,10 @@ export function App() {
   const [countries, setCountries] = useState<CountryEntry[]>([]);
   const [locating, setLocating] = useState(false);
   const [locationView, setLocationView] = useState<MapViewState>();
-  const [country, setCountry] = useState("spain");
+  const [linkedCountry] = useState(
+    () => /^\/map\/([a-z0-9_-]+)\/?$/.exec(window.location.pathname)?.[1],
+  );
+  const [country, setCountry] = useState(linkedCountry ?? "spain");
   const manualCountryRef = useRef(false);
   const [enabledRestrictions, setEnabledRestrictions] = useState<string[]>([]);
   const [restrictionAreaMode, setRestrictionAreaMode] = useState<RestrictionAreaMode>(
@@ -104,6 +107,12 @@ export function App() {
     setPopupCookie(NEWSLETTER_COOKIE);
     setNewsletterOpen(false);
   }
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    url.pathname = `/map/${encodeURIComponent(country)}`;
+    window.history.replaceState(window.history.state, "", url);
+  }, [country]);
 
   const handleError = useCallback((message: string) => {
     setError((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -136,11 +145,13 @@ export function App() {
         if (catalogController.signal.aborted) return;
         setCountries(available);
         if (manualCountryRef.current) return;
+        if (available.some((entry) => entry.id === linkedCountry)) return;
         const saved = readSavedCountry(available);
         if (saved) {
           setCountry(saved);
           return;
         }
+        setCountry("spain");
         clearSavedCountry();
         detectionController = new AbortController();
         detectionTimeout = window.setTimeout(() => detectionController?.abort(), 2_000);
@@ -161,7 +172,7 @@ export function App() {
       detectionController?.abort();
       if (detectionTimeout !== undefined) window.clearTimeout(detectionTimeout);
     };
-  }, [handleError]);
+  }, [handleError, linkedCountry]);
 
   const handleCountryChange = useCallback((next: string) => {
     manualCountryRef.current = true;

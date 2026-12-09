@@ -269,7 +269,10 @@ describe("MapView", () => {
     leafletState.pane = { style: { zIndex: "" } };
     leafletState.zoom = 13;
     let zoneOnEachFeature: ((feature: unknown, layer: { bindPopup: (html: string) => void; on: (event: string, handler: () => void) => void }) => void) | null = null;
-    let densityOnEachFeature: ((feature: unknown, layer: { bindTooltip: (html: string) => void }) => void) | null = null;
+    let densityOnEachFeature: ((feature: unknown, layer: {
+      bindTooltip: (html: string) => void;
+      on: typeof leafletMocks.on;
+    }) => void) | null = null;
     leafletMocks.map.mockReturnValue({
       setView: leafletMocks.setView.mockReturnThis(),
       on: leafletMocks.on.mockImplementation((event: string, handler: (...args: never[]) => void) => {
@@ -342,7 +345,10 @@ describe("MapView", () => {
           clearLayers: leafletMocks.clearLayers,
           addData: leafletMocks.densityLayerAddData.mockImplementation((fc: { features?: unknown[] }) => {
             for (const feature of fc.features ?? []) {
-              densityOnEachFeature?.(feature, { bindTooltip: leafletMocks.bindTooltip });
+              densityOnEachFeature?.(feature, {
+                bindTooltip: leafletMocks.bindTooltip,
+                on: leafletMocks.on,
+              });
             }
           }),
           bindTooltip: leafletMocks.bindTooltip,
@@ -595,14 +601,14 @@ describe("MapView", () => {
     renderMapViewWithLanguageControl();
 
     await waitFor(() => expect(apiMocks.fetchZones).toHaveBeenCalledTimes(1));
-    expect(leafletMocks.bindPopup).toHaveBeenCalledWith("alçada 30–40 m<br>longitud 80–120 m");
+    expect(leafletMocks.bindPopup.mock.lastCall?.[0]().innerHTML).toContain("alçada 30–40 m<br>longitud 80–120 m");
 
     await act(async () => {
       screen.getByRole("button", { name: "set english" }).click();
     });
 
     await waitFor(() =>
-      expect(leafletMocks.bindPopup).toHaveBeenCalledWith("height 30–40 m<br>length 80–120 m"),
+      expect(leafletMocks.bindPopup.mock.lastCall?.[0]().innerHTML).toContain("height 30–40 m<br>length 80–120 m"),
     );
     expect(apiMocks.fetchZones).toHaveBeenCalledTimes(1);
   });

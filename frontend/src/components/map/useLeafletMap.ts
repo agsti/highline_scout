@@ -75,7 +75,7 @@ export function useLeafletMap(options: {
       return;
     }
     const bounds = options.countryBounds;
-    if (!bounds) return;
+    if (!bounds || initialViewFromSearch(window.location.search)) return;
     map.fitBounds([[bounds[1], bounds[0]], [bounds[3], bounds[2]]]);
   }, [options.countryBounds, options.element, options.locationView]);
 

@@ -47,11 +47,11 @@ Tune extraction/pairing defaults in `highliner/core/config.py`.
 ### Place search
 
 Set `VITE_GEOAPIFY_API_KEY` in `frontend/.env.local` and restart Vite to
-enable place autocomplete. For GitHub Actions image builds, set the repository
-Actions variable with the same name. For manual image builds, pass it as a
-Docker build argument. Vite embeds the key in the browser bundle, so restrict
-it in Geoapify to the allowed website origins, including the local Vite origin
-for development. Without a key, the search control is hidden.
+enable place autocomplete locally. In production, set the same variable in
+the app container's environment. The server supplies it to the browser at
+runtime. A GitHub Actions repository variable or Docker build argument of the
+same name can also supply a build-time fallback. Restrict the browser key in
+Geoapify to the allowed website origins. Without a key, the control is hidden.
 
 ## Protected-area overlays
 
@@ -85,7 +85,7 @@ Check every country on a running local app or production deployment:
 
 With `E2E_BASE_URL`, no servers start and only the all-country smoke test runs.
 It discovers countries from `/countries`, verifies nonempty density cells render,
-and double-clicks populated hotspots until candidate line zones render with
+and clicks populated hotspots until candidate line zones render with
 positive pair counts. It uses the default length/exposure filters and informative
 restriction mode, so protected areas do not hide terrain candidates. Every
 advertised country must have data; empty countries fail rather than being skipped.

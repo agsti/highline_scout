@@ -123,6 +123,7 @@ export function useZoneDensityLayer(options: {
     densityLayerRef.current = createDensityLayer(
       options.t,
       () => densitySortedRef.current,
+      map,
     ).addTo(map);
     layerLanguageRef.current = options.lang;
     layerMapRef.current = map;

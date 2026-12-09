@@ -58,7 +58,7 @@ async function zoomIntoHotspot(page: Page, data: MapData): Promise<void> {
       point,
     );
     if (!receivesPointer) continue;
-    await page.mouse.dblclick(point.x, point.y);
+    await page.mouse.click(point.x, point.y);
     return;
   }
   throw new Error("No populated density cell can receive a click");

@@ -1,4 +1,4 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useI18n } from "@/lib/i18n";
@@ -34,6 +34,26 @@ afterEach(() => {
 });
 
 describe("MapContextMenu", () => {
+  it.each(["desktop", "mobile"])("reports the selected point from the %s menu", async (layout) => {
+    const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+    const onDismiss = vi.fn();
+    const view = render(<MapContextMenu point={POINT} t={t} onDismiss={onDismiss} />);
+    const menu = within(view.getByTestId(`${layout}-context-menu`));
+
+    await userEvent.setup().click(menu.getByRole("button", { name: "rigHere" }));
+
+    expect(await menu.findByRole("button", { name: "rigSaved" })).toBeDisabled();
+    expect(request).toHaveBeenCalledOnce();
+    expect(request).toHaveBeenCalledWith("/rig-reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ latitude: 41.5, longitude: 1.9 }),
+    });
+
+    view.rerender(<MapContextMenu point={{ ...POINT, lat: 42 }} t={t} onDismiss={onDismiss} />);
+    expect(menu.getByRole("button", { name: "rigHere" })).toBeEnabled();
+  });
+
   it("dismisses an open menu when Escape is pressed", async () => {
     const onDismiss = vi.fn();
     render(<MapContextMenu point={POINT} t={t} onDismiss={onDismiss} />);
@@ -55,7 +75,7 @@ describe("MapContextMenu", () => {
   it("uses clipboard text for the viewport URL and falls back to prompt", async () => {
     Object.defineProperty(window, "location", {
       configurable: true,
-      value: new URL("https://example.com/"),
+      value: new URL("https://example.com/map/france"),
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -66,7 +86,7 @@ describe("MapContextMenu", () => {
     await copyViewportLink(41.5, 1.9, 13, t);
 
     expect(writeText).toHaveBeenCalledWith(
-      "https://example.com/?lat=41.50000&lng=1.90000&z=13",
+      "https://example.com/map/france?lat=41.50000&lng=1.90000&z=13",
     );
 
     Object.defineProperty(navigator, "clipboard", {
@@ -79,7 +99,7 @@ describe("MapContextMenu", () => {
 
     expect(prompt).toHaveBeenCalledWith(
       "copyLink",
-      "https://example.com/?lat=41.50000&lng=1.90000&z=13",
+      "https://example.com/map/france?lat=41.50000&lng=1.90000&z=13",
     );
   });
 });

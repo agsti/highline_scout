@@ -163,6 +163,7 @@ describe("App", () => {
   });
 
   afterEach(() => {
+    window.history.replaceState(null, "", "/");
     window.localStorage.removeItem("restrictionAreaMode");
     window.localStorage.removeItem("newsletterPrompted");
     document.cookie = "safetyDisclaimerAccepted=; Path=/; Max-Age=0";
@@ -190,6 +191,19 @@ describe("App", () => {
     await waitFor(() => expect(countryMocks.detectCountry).toHaveBeenCalled());
     expect(lastMapProps().country).toBe("france");
     expect(countryMocks.saveCountry).not.toHaveBeenCalled();
+  });
+
+  it("loads the country and viewport from a shared link", async () => {
+    window.history.replaceState(null, "", "/map/france?lat=45&lng=5&z=12");
+    countryMocks.readSavedCountry.mockReturnValue("spain");
+    apiMocks.fetchCountries.mockResolvedValue([
+      { id: "france", bounds_lonlat: [-5, 42, 8, 51] },
+    ]);
+    renderApp();
+    await screen.findByText("restrictions");
+    expect(lastMapProps().country).toBe("france");
+    expect(window.location.search).toBe("?lat=45&lng=5&z=12");
+    expect(countryMocks.detectCountry).not.toHaveBeenCalled();
   });
 
   it("uses an available saved country and skips IPWho", async () => {
@@ -220,6 +234,7 @@ describe("App", () => {
     });
     await user.click(screen.getByRole("button", { name: "choose France" }));
 
+    expect(window.location.pathname).toBe("/map/france");
     expect(countryMocks.saveCountry).toHaveBeenCalledOnce();
     expect(countryMocks.saveCountry).toHaveBeenCalledWith("france");
     await waitFor(() => expect(lastMapProps().country).toBe("france"));

@@ -1,8 +1,9 @@
-import { CopyIcon, ExternalLink } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { CopyIcon, ExternalLink, MapPin } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { submitRigReport, type RigReportStatus } from "./rigReport";
 
 type T = ReturnType<typeof useI18n>["t"];
 
@@ -39,6 +40,10 @@ export function MapContextMenu(props: {
   onDismiss: () => void;
 }): ReactElement | null {
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const [report, setReport] = useState<{
+    point: ContextMenuPoint;
+    status: RigReportStatus | "pending";
+  } | null>(null);
 
   useEffect(() => {
     if (!props.point) return;
@@ -64,10 +69,19 @@ export function MapContextMenu(props: {
 
   const { point, t } = props;
   const googleMapsHref = `https://www.google.com/maps?q=${point.lat},${point.lng}`;
+  const reportStatus = report?.point === point ? report.status : undefined;
+  const reportLabel = t(reportStatus && reportStatus !== "pending" ? reportStatus : "rigHere");
+  const reportDisabled = !!reportStatus && reportStatus !== "rigRetry";
 
   async function copyLink() {
     await copyViewportLink(point.lat, point.lng, point.zoom, t);
     props.onDismiss();
+  }
+
+  async function reportPoint() {
+    setReport({ point, status: "pending" });
+    const status = await submitRigReport(point.lat, point.lng);
+    setReport((current) => current?.point === point ? { point, status } : current);
   }
 
   return (
@@ -96,6 +110,15 @@ export function MapContextMenu(props: {
           onClick={() => void copyLink()}
         >
           {t("copyLink")}
+        </button>
+        <button
+          type="button"
+          className="block w-full rounded-sm px-3 py-2 text-left font-medium hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:hover:bg-transparent"
+          onClick={() => void reportPoint()}
+          disabled={reportDisabled}
+          aria-busy={reportStatus === "pending"}
+        >
+          <span aria-live="polite">{reportLabel}</span>
         </button>
       </div>
 
@@ -130,6 +153,17 @@ export function MapContextMenu(props: {
             >
               <CopyIcon className="h-4 w-4" />
               {t("copyLink")}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 w-full justify-start whitespace-normal text-left"
+              onClick={() => void reportPoint()}
+              disabled={reportDisabled}
+              aria-busy={reportStatus === "pending"}
+            >
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              <span aria-live="polite">{reportLabel}</span>
             </Button>
           </div>
         </div>

@@ -17,7 +17,9 @@ import { useRestrictionLayer } from "./useRestrictionLayer";
 import { useZoneDensityLayer } from "./useZoneDensityLayer";
 import { ZoomControls } from "./ZoomControls";
 
-const GEOAPIFY_KEY = import.meta.env.VITE_GEOAPIFY_API_KEY?.trim();
+const GEOAPIFY_KEY =
+  document.querySelector<HTMLMetaElement>('meta[name="highliner-geoapify-key"]')?.content.trim()
+  || import.meta.env.VITE_GEOAPIFY_API_KEY?.trim();
 const MOBILE_QUERY = "(max-width: 767px)";
 
 interface MapViewProps {

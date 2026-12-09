@@ -17,6 +17,7 @@ export default defineConfig({
       "/countries": apiOrigin,
       "/regions": apiOrigin,
       "/zones": apiOrigin,
+      "/rig-reports": apiOrigin,
       "/density": apiOrigin,
       "/anchors": apiOrigin,
       "/restrictions": apiOrigin,

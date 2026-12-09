@@ -6,8 +6,9 @@ import type { CountryEntry } from "@/types/highliner";
 import { SafetyDisclaimerDialog } from "./SafetyDisclaimerDialog";
 
 const countries: CountryEntry[] = [
+  { id: "united_kingdom", bounds_lonlat: [-8, 50, 2, 59] },
   { id: "spain", country_code: "ES", bounds_lonlat: [-9, 36, 4, 44] },
-  { id: "france", country_code: "FR", bounds_lonlat: [-5, 42, 8, 51] },
+  { id: "france", display_name: "République française", country_code: "FR", bounds_lonlat: [-5, 42, 8, 51] },
 ];
 
 function arbitraryZIndex(element: HTMLElement) {
@@ -143,11 +144,12 @@ describe("SafetyDisclaimerDialog", () => {
     );
 
     const selector = screen.getByRole("combobox", { name: "Country" });
-    expect(selector).toHaveTextContent("spain");
+    expect(selector).toHaveTextContent("Spain");
 
     await user.click(selector);
-    expect(screen.getByRole("option", { name: "spain" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "france" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Spain" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "United Kingdom" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "République française" })).toBeInTheDocument();
   });
 
   it("renders country options above the blocking welcome dialog", async () => {
@@ -192,7 +194,7 @@ describe("SafetyDisclaimerDialog", () => {
     );
 
     await user.click(screen.getByRole("combobox", { name: "Country" }));
-    await user.click(screen.getByRole("option", { name: "france" }));
+    await user.click(screen.getByRole("option", { name: "République française" }));
 
     expect(onCountryChange).toHaveBeenCalledOnce();
     expect(onCountryChange).toHaveBeenCalledWith("france");

@@ -31,6 +31,7 @@ class CountryEntry:
     id: str
     bounds_lonlat: LonLatBox
     country_code: str | None
+    display_name: str | None
 
 
 _COUNTRY_CODE_RE = re.compile(r"[A-Z]{2}\Z")
@@ -72,13 +73,17 @@ def get_region_index(request: Request) -> list[RegionEntry]:
     return cached
 
 
-def read_country_code(country_dir: Path) -> str | None:
-    """Return a country's valid ISO alpha-2 code, if its data declares one."""
+def _read_country_metadata(path: Path) -> str | None:
     try:
-        code = (country_dir / "country_code").read_text(encoding="utf-8").strip()
+        return path.read_text(encoding="utf-8").strip() or None
     except (OSError, UnicodeDecodeError):
         return None
-    return code if _COUNTRY_CODE_RE.fullmatch(code) else None
+
+
+def read_country_code(country_dir: Path) -> str | None:
+    """Return a country's valid ISO alpha-2 code, if its data declares one."""
+    code = _read_country_metadata(country_dir / "country_code")
+    return code if code and _COUNTRY_CODE_RE.fullmatch(code) else None
 
 
 def countries_from_index(index: list[RegionEntry]) -> list[CountryEntry]:
@@ -94,7 +99,8 @@ def countries_from_index(index: list[RegionEntry]) -> list[CountryEntry]:
         north = max(entry.lonlat_bounds[3] for entry in entries)
         country_dir = entries[0].region_dir.parent
         countries.append(CountryEntry(
-            country, (west, south, east, north), read_country_code(country_dir)
+            country, (west, south, east, north), read_country_code(country_dir),
+            _read_country_metadata(country_dir / "display_name"),
         ))
     return sorted(countries, key=lambda entry: entry.id)
 

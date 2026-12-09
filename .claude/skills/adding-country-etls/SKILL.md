@@ -87,8 +87,16 @@ Each `__init__.py` is docstring-only — don't re-export `main`, it shadows the
    restriction layers across all countries ever exceeds 15, it needs to grow
    again.
 
+5. **Country display name.** When publishing a new country's ETL output,
+   write its readable name as a single UTF-8 line in
+   `data/<country>/display_name`. For example, `data/united_kingdom/display_name`
+   contains `United Kingdom`. Both country selectors show this label and fall
+   back to a capitalized, space-separated form of the directory ID if the file is absent.
+
 ## Verify
 
+- After publishing the data, restart the server to refresh its country index.
+  Confirm `GET /countries` returns the expected `display_name` for the country ID.
 - `uv run python -m highliner.etls.<stage>.<country> --help` for all three
   stages, then `just test && just check`.
 - Smoke-test with real chunks: shrink a region to a few chunks, run with

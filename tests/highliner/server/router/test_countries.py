@@ -53,10 +53,13 @@ def test_countries_lists_precomputed_country_coverage(tmp_path: Path) -> None:
     cx2, cy2, a2, b2, c2 = _facing_pair(1.95, 41.60)
     _write_region(tmp_path, "two", (cx2 - 200, cy2 - 200, cx2 + 200, cy2 + 200),
                   [a2, b2], [c2], country="france")
+    (tmp_path / "spain" / "display_name").write_text("España\n", encoding="utf-8")
     client = TestClient(create_app(data_dir=tmp_path))
 
     countries = client.get("/countries").json()["countries"]
 
     assert [country["id"] for country in countries] == ["france", "spain"]
     assert all(len(country["bounds_lonlat"]) == 4 for country in countries)
+    assert "display_name" not in countries[0]
+    assert countries[1]["display_name"] == "España"
     assert all("center_lonlat" not in country for country in countries)

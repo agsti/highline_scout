@@ -16,6 +16,12 @@ interface CountrySelectProps {
   contentClassName?: string;
 }
 
+function countryLabel(entry: CountryEntry) {
+  return entry.display_name ?? entry.id
+    .replace(/[_-]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+}
+
 export function CountrySelect({
   controlId,
   countries,
@@ -48,7 +54,7 @@ export function CountrySelect({
         <SelectContent className={contentClassName}>
           {countries.map((entry) => (
             <SelectItem key={entry.id} value={entry.id}>
-              {entry.id}
+              {countryLabel(entry)}
             </SelectItem>
           ))}
         </SelectContent>

@@ -8,6 +8,32 @@ export interface RestrictionText {
 
 export const RESTRICTION_STRINGS: Partial<Record<Lang, Record<string, RestrictionText>>> = {
   es: {
+    uk_spa: {
+      label: "Zonas de especial protección para las aves (SPA)",
+      tooltip:
+        "Zonas de la red británica de espacios protegidos para la conservación de aves. Puede haber restricciones estacionales de acceso o escalada cerca de zonas de nidificación.",
+      highlight:
+        "Puede haber restricciones estacionales de acceso o escalada cerca de zonas de nidificación.",
+    },
+    uk_sac: {
+      label: "Zonas especiales de conservación (SAC)",
+      tooltip:
+        "Zonas de la red británica de espacios protegidos para la conservación de hábitats y especies. El acceso o la instalación pueden estar restringidos si afectan a hábitats o especies protegidos.",
+      highlight:
+        "El acceso o la instalación pueden estar restringidos si afectan a hábitats o especies protegidos.",
+    },
+    us_protected: {
+      label: "Áreas de conservación de la biodiversidad",
+      tooltip:
+        "Áreas de PAD-US del USGS gestionadas principalmente para conservar la biodiversidad (categorías GAP 1 o 2). Las normas de acceso e instalación varían según el lugar. Consulta al órgano gestor antes de instalar.",
+      highlight: "Consulta al órgano gestor antes de instalar.",
+    },
+    ca_protected: {
+      label: "Áreas protegidas y conservadas",
+      tooltip:
+        "Inventario canadiense de áreas protegidas y conservadas. Las normas de acceso e instalación varían según el lugar. Consulta al órgano gestor antes de instalar.",
+      highlight: "Consulta al órgano gestor antes de instalar.",
+    },
     zepa: {
       label: "ZEPA (Aves)",
       tooltip:
@@ -122,6 +148,32 @@ export const RESTRICTION_STRINGS: Partial<Record<Lang, Record<string, Restrictio
     },
   },
   ca: {
+    uk_spa: {
+      label: "Zones d'especial protecció per a les aus (SPA)",
+      tooltip:
+        "Zones de la xarxa britànica d'espais protegits per a la conservació d'aus. Hi pot haver restriccions estacionals d'accés o d'escalada a prop de zones de nidificació.",
+      highlight:
+        "Hi pot haver restriccions estacionals d'accés o d'escalada a prop de zones de nidificació.",
+    },
+    uk_sac: {
+      label: "Zones especials de conservació (SAC)",
+      tooltip:
+        "Zones de la xarxa britànica d'espais protegits per a la conservació d'hàbitats i espècies. L'accés o la instal·lació poden estar restringits si afecten hàbitats o espècies protegits.",
+      highlight:
+        "L'accés o la instal·lació poden estar restringits si afecten hàbitats o espècies protegits.",
+    },
+    us_protected: {
+      label: "Àrees de conservació de la biodiversitat",
+      tooltip:
+        "Àrees de PAD-US de l'USGS gestionades principalment per conservar la biodiversitat (categories GAP 1 o 2). Les normes d'accés i d'instal·lació varien segons el lloc. Consulta l'òrgan gestor abans d'instal·lar.",
+      highlight: "Consulta l'òrgan gestor abans d'instal·lar.",
+    },
+    ca_protected: {
+      label: "Àrees protegides i conservades",
+      tooltip:
+        "Inventari canadenc d'àrees protegides i conservades. Les normes d'accés i d'instal·lació varien segons el lloc. Consulta l'òrgan gestor abans d'instal·lar.",
+      highlight: "Consulta l'òrgan gestor abans d'instal·lar.",
+    },
     zepa: {
       label: "ZEPA (Aus)",
       tooltip:

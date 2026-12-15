@@ -22,6 +22,10 @@ LAYER_BITS = {
     "cl_santuario": 8192,
     "cl_conservacion_privada": 16384,
     "pf_protected": 32768,
+    "ca_protected": 65536,
+    "us_protected": 131072,
+    "uk_spa": 262144,
+    "uk_sac": 524288,
 }
 
 

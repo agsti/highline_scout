@@ -4,6 +4,16 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { restrictionText, useI18n } from "@/lib/i18n";
 import type { RestrictionLayerMeta } from "@/types/highliner";
 
+const RESTRICTION_DATA_SOURCES: Record<string, string> = {
+  canada: "Environment and Climate Change Canada",
+  france: "PatriNat (MNHN / OFB) · IGN",
+  ireland: "Government of Ireland, National Parks and Wildlife Service (CC BY 4.0)",
+  slovenia: "Slovenian Water Agency (GeoHub)",
+  united_kingdom: "© JNCC/NE/NRW/NatureScot 2026 and © JNCC/DAERA 2017, 2018. " +
+    "Contains OS data © Crown Copyright and database right 2017, 2018, 2026 (OGL v3)",
+  united_states: "U.S. Geological Survey (PAD-US)",
+};
+
 interface RestrictionLayerControlsProps {
   layers: RestrictionLayerMeta[];
   enabled: string[];
@@ -36,6 +46,7 @@ export function RestrictionLayerControls({
   const rootRef = useRef<HTMLFieldSetElement>(null);
   const activeLayer = layers.find((layer) => layer.id === activeDefinitionId);
   const activeText = activeLayer ? restrictionText(activeLayer.id, lang, activeLayer) : null;
+  const source = RESTRICTION_DATA_SOURCES[country];
 
   useEffect(() => {
     if (!activeDefinitionId) return;
@@ -102,7 +113,9 @@ export function RestrictionLayerControls({
         );
       })}
       <p className="mt-2 text-xs text-muted-foreground">
-        {t(country === "switzerland" ? "restrictionCreditSwitzerland" : "restrictionCredit")}
+        {source
+          ? t("restrictionDataSource", { source })
+          : t(country === "switzerland" ? "restrictionCreditSwitzerland" : "restrictionCredit")}
       </p>
       {activeLayer && activeText ? (
         <div

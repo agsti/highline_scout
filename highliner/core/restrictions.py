@@ -10,6 +10,40 @@ class LayerSpec(TypedDict):
 
 
 LAYERS: dict[str, LayerSpec] = {
+    "uk_spa": {
+        "label": "Special Protection Areas (SPA)",
+        "color": "#e31a1c",
+        "tooltip": ("UK National Site Network areas for bird conservation. "
+                    "Seasonal access or climbing restrictions may apply near "
+                    "nesting birds."),
+        "highlight": ("Seasonal access or climbing restrictions may apply "
+                      "near nesting birds."),
+    },
+    "uk_sac": {
+        "label": "Special Areas of Conservation (SAC)",
+        "color": "#ff7f00",
+        "tooltip": ("UK National Site Network areas for protected habitats "
+                    "and species. Rigging or access may be restricted where it "
+                    "would disturb protected habitats or species."),
+        "highlight": ("Rigging or access may be restricted where it would "
+                      "disturb protected habitats or species."),
+    },
+    "us_protected": {
+        "label": "Biodiversity conservation areas",
+        "color": "#6a3d9a",
+        "tooltip": ("USGS PAD-US areas primarily managed for biodiversity "
+                    "conservation (GAP status 1 or 2). Access and rigging rules "
+                    "vary by site. Check with the site manager before rigging."),
+        "highlight": "Check with the site manager before rigging.",
+    },
+    "ca_protected": {
+        "label": "Protected and conserved areas",
+        "color": "#6a3d9a",
+        "tooltip": ("Canada's inventory of protected and conserved areas. "
+                    "Access and rigging rules vary by site. "
+                    "Check with the site manager before rigging."),
+        "highlight": "Check with the site manager before rigging.",
+    },
     "zepa": {
         "label": "ZEPA (Birds)",
         "color": "#e31a1c",

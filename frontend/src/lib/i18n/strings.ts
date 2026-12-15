@@ -17,6 +17,7 @@ export const STRINGS = {
     restrictionInfo: "Sobre {name}",
     restrictionCredit: "Dades d'espais protegits © MITECO",
     restrictionCreditSwitzerland: "Dades d'espais protegits © FOEN",
+    restrictionDataSource: "Dades d'espais protegits de {source}",
     caveat:
       "Zones per explorar — no s'ha confirmat que es puguin equipar. No s'han verificat ancoratges, arbres, roca solta, accessos ni permisos.",
     caveatShort: "Zones sense verificar — valora el terreny tu mateix",
@@ -129,6 +130,7 @@ export const STRINGS = {
     restrictionInfo: "Sobre {name}",
     restrictionCredit: "Datos de espacios protegidos © MITECO",
     restrictionCreditSwitzerland: "Datos de espacios protegidos © FOEN",
+    restrictionDataSource: "Datos de espacios protegidos de {source}",
     caveat:
       "Zonas para explorar — no se ha confirmado que se puedan montar. No se han verificado anclajes, árboles, roca suelta, accesos ni permisos.",
     caveatShort: "Zonas sin verificar — valora el terreno tú mismo",
@@ -241,6 +243,7 @@ export const STRINGS = {
     restrictionInfo: "About {name}",
     restrictionCredit: "Protected-area data © MITECO",
     restrictionCreditSwitzerland: "Protected-area data © FOEN",
+    restrictionDataSource: "Protected-area data from {source}",
     caveat:
       "Zones to scout — not confirmed-riggable. No bolts, trees, loose rock, access or permissions are verified.",
     caveatShort: "Unverified zones — assess the terrain yourself",

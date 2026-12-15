@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>River datasets for scouting collections</title>
+  <style>
+    body { margin: 0; background: #f5f7f6; color: #172521; font: 1rem/1.55 system-ui, sans-serif; }
+    main { max-width: 76rem; margin: auto; padding: clamp(1rem, 3vw, 3rem); }
+    h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); line-height: 1.15; }
+    p { max-width: 75ch; }
+    .table-container { overflow-x: auto; }
+    table { width: 100%; min-width: 50rem; border-collapse: collapse; background: white; }
+    th, td { padding: .8rem 1rem; text-align: left; vertical-align: top; border-bottom: 1px solid #d5dfda; }
+    thead { background: #1b4035; color: white; }
+    tbody th { width: 13%; }
+    tbody tr:nth-child(even) { background: #eef4f1; }
+    a { color: #135c48; text-underline-offset: .15em; }
+  </style>
+</head>
+<body>
+<main>
+  <h1 id="page-title">River datasets for scouting collections</h1>
+  <p>Inventory checked on 15 December 2026. It covers the 17 countries and territories with precomputed regions in the local data index. Download sizes refer to the packages named in the table. Some include other hydrography or topographic layers. Feature counts are shown where a bulk size could not be verified.</p>
+  <div class="table-container" role="region" aria-labelledby="page-title" tabindex="0">
+    <table aria-labelledby="page-title">
+      <thead><tr><th scope="col">Country or territory</th><th scope="col">Dataset and coverage</th><th scope="col">Size and access</th><th scope="col">Reuse and caveats</th></tr></thead>
+      <tbody>
+<tr><th scope="row">Austria</th><td><strong>GGN INSPIRE Watercourse</strong>, national river and stream network</td><td><strong>61 MB</strong> zipped File Geodatabase. GML also available.</td><td>CC BY 4.0. <a href="https://geoportal.inspire.gv.at/metadatensuche/srv/api/records/0b709690-bcfb-43da-9324-31e4bb4f4250">Official catalog</a></td></tr>
+<tr><th scope="row">Canada</th><td><strong>National Hydro Network</strong>, nationwide. The newer <strong>Canadian Hydrospatial Network</strong> is rolling out by work unit.</td><td><strong>15 GB</strong> surface hydrography bundle with watercourse lines, or <strong>28.7 GB</strong> for the linear flow network. Both are zipped GeoPackages.</td><td>Open Government Licence–Canada. <a href="https://open.canada.ca/data/en/dataset/a4b190fe-e090-4e6d-881e-b87956c07977">NHN catalog</a> · <a href="https://www.download-telecharger.services.geo.ca/pub/nrcan_rncan/vector/geobase_nhn_rhn/gpkg_en/CA/">Download sizes</a> · <a href="https://open.canada.ca/data/dataset/ae385105-e48c-4b54-bd0f-dfb7303301cb">Newer network</a></td></tr>
+<tr><th scope="row">Chile</th><td><strong>BCN Red Hidrográfica</strong>, national drainage lines</td><td><strong>48 MB</strong> zipped Shapefile</td><td>Free use with BCN attribution. The publisher describes the geometry as reference-grade. <a href="https://www.bcn.cl/siit/mapas_vectoriales/">BCN downloads</a></td></tr>
+<tr><th scope="row">Czechia</th><td><strong>ČÚZK INSPIRE Physical Waters</strong>, national 1:10,000 watercourse lines and other hydrography</td><td><strong>454 MB</strong> zipped GeoPackage. WFS also available.</td><td>CC BY 4.0. <a href="https://geoportal.gov.cz/php/micka/record/basic/CZ-CUZK-HY-V">Official metadata</a> · <a href="https://openzu.cuzk.gov.cz/opendata/HY-P/HY-P.zip">Download</a></td></tr>
+<tr><th scope="row">France</th><td><strong>BD TOPAGE 2026 Cours d’eau</strong>, metropolitan France including Corsica</td><td><strong>200 MB</strong> watercourse-only GeoPackage ZIP</td><td>Licence Ouverte 2.0. <a href="https://www.data.gouv.fr/datasets/cours-deau-metropole-2026-bd-topage-r">Official catalog</a></td></tr>
+<tr><th scope="row">French Polynesia</th><td><strong>DAF BD TOPO Hydrographie</strong>, with river lines in the territorial topographic database</td><td><strong>280 MB</strong> for the full File Geodatabase</td><td>Licence Ouverte 2.0. The archive includes other topographic layers. <a href="https://tefenua-polynesie.opendata.arcgis.com/datasets/4b278e71fb25414a80e4b8d425d05b7a">Tefenua catalog</a> · <a href="https://www.arcgis.com/sharing/rest/content/items/4b278e71fb25414a80e4b8d425d05b7a?f=json">File metadata</a></td></tr>
+<tr><th scope="row">Ireland</th><td><strong>EPA/Ordnance Survey River Network Routes</strong>, Republic of Ireland at 1:50,000</td><td><strong>102,108 routes</strong> in the feature service. Shapefile available. Bulk size unverified.</td><td>CC BY 4.0. Small streams and drains are represented selectively. <a href="https://data.gov.ie/en_GB/dataset/river-network-routes">Official catalog</a> · <a href="https://gis.epa.ie/GetData/Download">EPA downloads</a></td></tr>
+<tr><th scope="row">Italy</th><td><strong>IGM DBSN Elemento Idrico</strong>, national hydrographic lines</td><td><strong>2.39 million line features</strong> via WFS. File Geodatabases by province. River-only bulk size unverified.</td><td>ODbL 1.0. The layer includes artificial and underground features that can be filtered. <a href="https://igmi.esercito.difesa.it/servizi/database-di-sintesi-nazionale/">IGM catalog</a> · <a href="https://igmi.esercito.difesa.it/porta-magna/wfs/dbsn-simplex?service=WFS&amp;version=2.0.0&amp;request=GetFeature&amp;typeNames=dbsn%3Ael_idr&amp;resultType=hits">Feature count</a></td></tr>
+<tr><th scope="row">Luxembourg</th><td><strong>Cours d’eau</strong>, national surface watercourses</td><td><strong>7.6 MB</strong> GeoPackage</td><td>CC0. <a href="https://data.public.lu/en/datasets/cours-deau/">Official download</a></td></tr>
+<tr><th scope="row">Malta</th><td><strong>Planning Authority INSPIRE Watercourse</strong>, monitored watercourses</td><td>WFS. Bulk size unverified.</td><td>CC BY 4.0. The basin plan identifies three designated temporary watercourses. <a href="https://portal.data.gov.mt/en_GB/dataset/watercourse/resource/b72820b3-8153-4516-9298-f41498514338">WFS resource and license</a> · <a href="https://energywateragency.gov.mt/wp-content/uploads/2026/07/3rd-RBMP-MASTER-DOCUMENT.pdf#page=93">Basin management plan</a></td></tr>
+<tr><th scope="row">Netherlands</th><td><strong>Kadaster TOP10NL</strong>, water lines and polygons for the European Netherlands</td><td>Water-only feature API. Full topography is <strong>2.87 GB</strong> zipped GML or <strong>11.31 GB</strong> GeoPackage.</td><td>CC BY 4.0. The water layers include canals and other water features. <a href="https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1?f=html">Feature API</a> · <a href="https://service.pdok.nl/brt/topnl/atom/top10nl.xml">Bulk download sizes</a></td></tr>
+<tr><th scope="row">Poland</th><td><strong>GUGiK BDOT10k rivers and streams</strong>, national 1:10,000 coverage</td><td><strong>201 MB</strong> GeoParquet or <strong>546 MB</strong> GeoPackage for the river and stream layer</td><td>Free for any purpose. <a href="https://www.geoportal.gov.pl/pl/dane/baza-danych-obiektow-topograficznych-bdot10k/">Official catalog</a> · <a href="https://opendata.geoportal.gov.pl/bdot10k/schemat2021/GeoParquet/OT_SWRS_L.parquet">GeoParquet</a></td></tr>
+<tr><th scope="row">Slovenia</th><td><strong>DRSV Hidrografija</strong>, national surface-water lines</td><td><strong>170 MB</strong> zipped Shapefile. GeoJSON-capable feature service also available.</td><td>CC BY 4.0. The ZIP host had a certificate mismatch during verification. <a href="https://podatki.gov.si/dataset/hidrografija1">Official catalog</a> · <a href="https://geohub.gov.si/ags/rest/services/DRSV/Hidrografija/MapServer/4202">Feature service</a></td></tr>
+<tr><th scope="row">Spain</th><td><strong>MITECO Tramos de ríos</strong>, national 1:25,000 river segments. IGN IGR Hidrografía v1 is a higher-detail option.</td><td><strong>416 MB</strong> zipped Shapefile. Ten of the full IGN v1 basin packages alone total <strong>6.1 GB</strong>.</td><td>MITECO permits free use with attribution. The 416 MB layer dates to 2017. <a href="https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/agua/red-hidrografica.html">MITECO downloads</a> · <a href="https://centrodedescargas.cnig.es/CentroDescargas/hidrografia">IGN catalog</a></td></tr>
+<tr><th scope="row">Switzerland</th><td><strong>swisstopo swissTLM3D watercourses</strong>, Switzerland and Liechtenstein</td><td><strong>4.8 GB</strong> for the full topographic GeoPackage ZIP</td><td>Reuse with source credit. The watercourse layer includes intermittent and underground channels. <a href="https://www.swisstopo.admin.ch/en/landscape-model-swisstlm3d">Product and downloads</a> · <a href="https://www.swisstopo.admin.ch/en/terms-of-use-free-geodata-and-geoservices">Reuse terms</a></td></tr>
+<tr><th scope="row">United Kingdom</th><td><strong>OS Open Rivers</strong> for Great Britain plus <strong>DAERA River Segments</strong> for Northern Ireland</td><td><strong>46 MB</strong> combined Shapefile ZIPs, about 39 MB for Great Britain and 8 MB for Northern Ireland</td><td>Open Government Licence. Great Britain’s lines are generalized, which matters for exact crossings. <a href="https://docs.os.uk/os-downloads/products/water-portfolio/os-open-rivers/os-open-rivers-overview/coverage-and-file-sizes">OS sizes</a> · <a href="https://www.daera-ni.gov.uk/publications/rivers-digital-datasets">DAERA downloads</a></td></tr>
+<tr><th scope="row">United States</th><td><strong>USGS 3D Hydrography Program</strong>, staged annual vectors for the contiguous US and Alaska. Legacy <strong>NHD</strong> covers Hawaii and territories.</td><td><strong>13.7 GB</strong> combined zipped File Geodatabases, or <strong>25.3 GB</strong> as GeoPackages, for the contiguous US and Alaska</td><td>Public domain. The staged release combines new elevation-derived features with legacy mapping. <a href="https://www.usgs.gov/3d-hydrography-program/access-3dhp-data-products">3DHP downloads</a> · <a href="https://www.usgs.gov/national-hydrography/access-national-hydrography-products">Legacy downloads</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>For a river collection, measure the distance from each highline candidate line to a mapped river or stream and record intersections. Where the source identifies canals, underground sections, or intermittent channels, those attributes can determine which watercourses qualify. The offline build can use the source geometry and publish the resulting matches and distances.</p>
+  <h2 id="hydro-only">Hydro-only extracts</h2>
+  <p><a href="https://docs.overturemaps.org/schema/reference/base/water/">Overture Maps Water</a> offers a common source across the inventory. Select water features by scout-region bounds, retain line geometries classified as river or stream, and write only the required fields to GeoParquet. The source also carries names and intermittent-flow flags where available. OpenStreetMap coverage varies by region. <a href="https://docs.overturemaps.org/guides/base/">Source and license</a> · <a href="https://docs.overturemaps.org/getting-data/cloud-sources/">Bounding-box access</a></p>
+  <p>A sample export from one 0.15° × 0.11° window per country or territory returned river or stream lines in all 17 windows. The compressed GeoParquet files were 22–395 KB each with only feature ID, class, and geometry. These sizes describe sample windows and do not estimate the full scouting footprint.</p>
+  <p>For an official-source build, the following options avoid the largest packages in the table.</p>
+  <div class="table-container" role="region" aria-labelledby="hydro-only" tabindex="0">
+    <table aria-labelledby="hydro-only">
+      <thead><tr><th scope="col">Area</th><th scope="col">Smaller source or download</th></tr></thead>
+      <tbody>
+<tr><th scope="row">Canada</th><td>Download the NHN work-unit packages that overlap the scouting areas and keep their watercourse lines. <a href="https://open.canada.ca/data/en/dataset/a4b190fe-e090-4e6d-881e-b87956c07977">Work-unit downloads and index</a></td></tr>
+<tr><th scope="row">French Polynesia</th><td>Query the DAF river-line layer by bounding box. The service reports <strong>31,195 lines</strong> across the territory and supports GeoJSON. <a href="https://services.arcgis.com/L4H4rU26VyhEF588/ArcGIS/rest/services/Rivi%C3%A8re_cours_eau_BD_TOPO_Hydrographie/FeatureServer/12">River-line service</a></td></tr>
+<tr><th scope="row">Netherlands</th><td>Query the TOP10NL water-line collection by area. <a href="https://api.pdok.nl/kadaster/brt-top10nl/ogc/v1?f=html">Feature API</a></td></tr>
+<tr><th scope="row">Switzerland</th><td>FOEN’s <strong>63.5 MB</strong> national stream-order Shapefile ZIP is based on the older VECTOR25 network. <a href="https://www.bafu.admin.ch/de/wasser-geodaten">FOEN water geodata</a> · <a href="https://www.bafu.admin.ch/de/geodaten-wasser">Dataset details</a></td></tr>
+<tr><th scope="row">United States</th><td>Request just the USGS 3DHP flowlines within each area. Check coverage against legacy NHD where needed. <a href="https://doi-usgs.github.io/hydrogeofetch/reference/get_3dhp.html">USGS flowline query documentation</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h2 id="measured-extracts">Measured river and stream extracts</h2>
+  <p>The 17 samples total <strong>2.32 MB</strong>. Each file contains only feature ID, class, and line geometry. These windows show what a small extract looks like. The size of an extract for all scouting areas depends on their extent and waterway density.</p>
+  <div class="table-container" role="region" aria-labelledby="measured-extracts" tabindex="0">
+    <table aria-labelledby="measured-extracts">
+      <thead><tr><th scope="col">Country or territory</th><th scope="col">Window center (latitude, longitude)</th><th scope="col">Line features</th><th scope="col">Compressed GeoParquet</th></tr></thead>
+      <tbody>
+<tr><th scope="row">Austria</th><td>47.270, 11.390</td><td>457</td><td>130.6 KB</td></tr>
+<tr><th scope="row">Canada</th><td>51.180, -115.570</td><td>129</td><td>86.9 KB</td></tr>
+<tr><th scope="row">Chile</th><td>-38.770, -72.960</td><td>5</td><td>35.1 KB</td></tr>
+<tr><th scope="row">Czechia</th><td>50.090, 14.420</td><td>417</td><td>93.3 KB</td></tr>
+<tr><th scope="row">France</th><td>44.560, 6.090</td><td>264</td><td>128.2 KB</td></tr>
+<tr><th scope="row">French Polynesia</th><td>-17.610, -149.430</td><td>134</td><td>259.7 KB</td></tr>
+<tr><th scope="row">Ireland</th><td>53.010, -6.350</td><td>317</td><td>175.1 KB</td></tr>
+<tr><th scope="row">Italy</th><td>45.920, 10.910</td><td>291</td><td>72.2 KB</td></tr>
+<tr><th scope="row">Luxembourg</th><td>49.610, 6.120</td><td>480</td><td>147.7 KB</td></tr>
+<tr><th scope="row">Malta</th><td>35.880, 14.350</td><td>25</td><td>22.0 KB</td></tr>
+<tr><th scope="row">Netherlands</th><td>51.840, 5.850</td><td>56</td><td>25.2 KB</td></tr>
+<tr><th scope="row">Poland</th><td>49.300, 19.980</td><td>1,103</td><td>394.6 KB</td></tr>
+<tr><th scope="row">Slovenia</th><td>46.340, 13.550</td><td>91</td><td>67.0 KB</td></tr>
+<tr><th scope="row">Spain</th><td>42.035, 1.225</td><td>158</td><td>265.6 KB</td></tr>
+<tr><th scope="row">Switzerland</th><td>46.590, 7.860</td><td>553</td><td>224.8 KB</td></tr>
+<tr><th scope="row">United Kingdom</th><td>56.000, -3.920</td><td>193</td><td>72.8 KB</td></tr>
+<tr><th scope="row">United States</th><td>37.740, -119.550</td><td>105</td><td>116.9 KB</td></tr>
+      </tbody>
+    </table>
+  </div>
+</main>
+</body>
+</html>

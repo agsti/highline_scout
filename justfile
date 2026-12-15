@@ -109,6 +109,12 @@ etl-chunk country concurrency *args:
 etl-density country concurrency:
     uv run python -m highliner.etls.density.{{country}} --workers {{concurrency}}
 
+etl-collections country *args:
+    uv run python -m highliner.etls.collections {{country}} {{args}}
+
+etl-collections-enrich country *args:
+    uv run python -m highliner.etls.collections_enrich {{country}} {{args}}
+
 etl-restriction country:
     uv run python -m highliner.etls.restriction.{{country}}
 

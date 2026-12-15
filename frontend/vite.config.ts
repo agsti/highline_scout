@@ -16,6 +16,7 @@ export default defineConfig({
     proxy: {
       "/countries": apiOrigin,
       "/regions": apiOrigin,
+      "/collections": apiOrigin,
       "/zones": apiOrigin,
       "/rig-reports": apiOrigin,
       "/density": apiOrigin,

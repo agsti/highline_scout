@@ -20,8 +20,10 @@ from highliner.core.telemetry import (
     init_sentry,
     shutdown_telemetry,
 )
+from highliner.server.repositories.collections import CollectionConnectionPool
 from highliner.server.router import (
     anchors,
+    collections,
     countries,
     density,
     feedback,
@@ -166,8 +168,11 @@ def _methodology_html(index_html: Path, path: str) -> str:
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
-    yield
-    shutdown_telemetry()
+    try:
+        yield
+    finally:
+        app.state.collection_connections.close()
+        shutdown_telemetry()
 
 
 def _mount_frontend(app: FastAPI) -> None:
@@ -210,8 +215,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     # App-wide state the routers read via highliner.server.router.deps.
     app.state.data_dir = data_dir
+    app.state.collection_connections = CollectionConnectionPool()
 
-    for module in (health, countries, regions, zones, anchors, density,
+    for module in (health, countries, regions, collections, zones, anchors, density,
                    restrictions, feedback, subscribe, rig_reports):
         app.include_router(module.router)
 
@@ -221,6 +227,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "User-agent: *\n"
             "Disallow: /countries\n"
             "Disallow: /regions\n"
+            "Disallow: /collections\n"
             "Disallow: /zones\n"
             "Disallow: /density\n"
             "Disallow: /anchors\n"

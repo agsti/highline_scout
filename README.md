@@ -65,6 +65,58 @@ Then toggle the layers from the **Restrictions** panel on the map. They are
 informational only — being outside a drawn area does not imply rigging is
 allowed. Always confirm access and permissions on the ground.
 
+## Scouting-zone collections
+
+Run the collections ETL after updating a country's candidate partitions.
+
+    just etl-collections spain
+
+It publishes `data/spain/collections.sqlite3` in a transaction, with one exposure
+collection per region. The collection uses the region name and the top zone's
+center. An empty collection uses the center of the region's grid bounds. Zones
+are ordered by peak modeled exposure for spans over 70 m and up to 300 m, with
+at least 1 km between selected zone boundaries. The `collection` table is keyed
+by `(kind, region)` and `collection_zone` stores the zones in position order.
+New kinds are registered in `highliner/etls/collections/registry.py`.
+
+After building collections, run enrichment for nearby names and cover images.
+
+    just etl-collections-enrich spain
+    just etl-collections-enrich spain --photo-limit 0  # names only
+
+Enrichment uses a cached GeoNames country dump or a local dump passed with
+`--gazetteer`. It prefers nearby named terrain within 3 km and falls back to
+a settlement when available. It checks Wikimedia Commons for reusable photos
+for the first 20 zones in each exposure collection by default. Zones that
+match the same place share lookups, and misses are retried after seven days.
+
+Both commands use `data/spain/collections.sqlite3`. Enrichment exposes
+`zone_enrichment` by zone ID and `collection_cover` by kind and region. Each
+API request borrows one read-only connection from a per-process pool. The pool
+opens connections on demand and retains at most eight idle connections across
+countries. Each request starts a fresh read transaction. The API serves enrichment when
+`enriched_snapshot.snapshot_id` matches `snapshot.snapshot_id`. If an older
+`collections-enrichment.sqlite3` exists, the next ETL run imports its cached
+enrichment into the shared database and leaves the old file on disk.
+A collection uses the first
+available photo in zone order as its cover. An empty collection, a collection
+without an available image, or a names-only run has a null cover. Photos depict
+nearby places. Display each photo's source and license alongside it, and
+credit [GeoNames](https://www.geonames.org/) for names.
+
+Rebuilding identical collections keeps the same snapshot ID. Enrichment reuses
+zone-to-place matches when the GeoNames dump and zone centers match the cache,
+and discards matches for removed zones. Wikimedia photos are cached by place
+across builds, including unsuccessful searches for seven days.
+
+`GET /collections?country=spain` lists collection summaries by name.
+`GET /collections/exposure/<region>?country=spain&limit=20` returns the summary
+and the first page of zones in collection order. Pass the returned
+`next_cursor` as `cursor` to continue scrolling. A null cursor marks the final
+page. If the collections change mid-scroll, the endpoint responds with
+HTTP 409 and the client can restart from the first page. Covers and zone
+enrichment are included when they match the current snapshot.
+
 ## Tests
 
     .venv/bin/python -m pytest

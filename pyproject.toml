@@ -97,6 +97,8 @@ ignore_decorators = [
 ignore_names = [
     "model_config",     # pydantic-settings reads it off the Settings class
     "dispatch",         # Starlette's BaseHTTPMiddleware entry point
+    "handle_data",      # html.parser.HTMLParser text callback
+    "row_factory",      # sqlite3 reads it when producing query rows
     "api_key",          # set on the posthog module, read by its setup()
     "cls",              # bound by @classmethod; validators don't touch it
     # Scalar reference implementations for the vectorized density-store masks.

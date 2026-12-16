@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CaveatChip } from "./CaveatChip";
+import { DiscoverTrigger } from "./DiscoverControl";
 import { ErrorToast } from "./ErrorToast";
 import { FilterPill } from "./FilterPill";
 import { FloatingNav } from "./FloatingNav";
@@ -21,6 +22,8 @@ interface MapChromeProps {
   sheetOpen: boolean;
   onSheetOpenChange: (open: boolean) => void;
   onAbout: () => void;
+  discoverOpen: boolean;
+  onDiscoverToggle: () => void;
   countries?: CountryEntry[];
   country?: string;
   onCountryChange?: (country: string) => void;
@@ -44,6 +47,7 @@ export function MapChrome(props: MapChromeProps) {
         restrictionAreaMode={props.restrictionAreaMode}
         onRestrictionAreaModeChange={props.onRestrictionAreaModeChange}
       />
+      <DiscoverTrigger open={props.discoverOpen} onToggle={props.onDiscoverToggle} />
       <CaveatChip />
       <ZoomHintToast active={props.densityMode} />
       <ErrorToast

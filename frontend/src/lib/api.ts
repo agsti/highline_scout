@@ -1,5 +1,7 @@
 import type {
   AnchorFeatureCollection,
+  CollectionPage,
+  CollectionSummary,
   CountriesResponse,
   DensityFeatureCollection,
   RestrictionFeatureCollection,
@@ -117,4 +119,28 @@ export function fetchRestrictions(
     })}`,
     signal,
   );
+}
+
+export async function fetchCollections(country: string, signal?: AbortSignal) {
+  const response = await fetchJson<{ collections: CollectionSummary[] }>(
+    `/collections?${query({ country })}`,
+    signal,
+  );
+  return response.collections;
+}
+
+export function fetchCollectionPage(
+  country: string,
+  { kind, region }: Pick<CollectionSummary, "kind" | "region">,
+  cursor: string | null,
+  excludeInRestriction: string,
+  signal?: AbortSignal,
+): Promise<CollectionPage> {
+  const params = query({
+    country,
+    ...(cursor ? { cursor } : {}),
+    ...(excludeInRestriction ? { exclude_in_restriction: excludeInRestriction } : {}),
+  });
+  const path = `/collections/${encodeURIComponent(kind)}/${encodeURIComponent(region)}`;
+  return fetchJson(`${path}?${params}`, signal);
 }

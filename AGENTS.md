@@ -63,6 +63,8 @@ not duplicated.
     just etl-chunk spain 8         # precompute one country's regions (8 workers)
     just etl-density spain 8       # build one country's density layers (8 workers)
     just etl-restriction spain     # build one country's protected-area layers
+    just etl-collections spain     # rank scouting zones and record protected-area overlaps
+    just etl-collections-enrich spain  # add nearby place names and cover photos
 
 CI runs `ruff check`, the file-length cap, `mypy`, `vulture` and `pytest`;
 `pre-commit install` runs everything but the tests on commit. Ruff is lint-only
@@ -96,7 +98,8 @@ Local dev and production serve the frontend differently:
 
 - **Local** — run `just dev` (API on :8000) and `just dev-web` (Vite on :5173)
   together, and open **:5173**. Vite serves the UI and proxies/rewrites the API
-  routes (`/regions`, `/zones`, `/density`, `/anchors`, `/restrictions`) to
+  routes (`/regions`, `/zones`, `/density`, `/anchors`, `/restrictions`,
+  `/collections`) to
   :8000, so the backend never serves frontend assets. No `build-web` needed.
 - **Production** — the Docker build runs `build-web` and FastAPI mounts the
   resulting `frontend/dist/` at `/` (`server/app.py`, guarded by the dir existing).
@@ -182,6 +185,8 @@ the server). Command entry points live beside the stage they drive:
           candidates.py      candidate parquet writer
         density/             shared aggregation + <country>/main.py CLIs
         restriction/         shared writers + <country>/main.py adapters
+        collections/         builders and SQLite publication for ranked scouting zones
+        collections_enrich.py  GeoNames and Wikimedia Commons enrichment CLI
       server/                serving
         main.py              server command
         app.py               FastAPI factory: wires routers, CORS, and the
@@ -189,19 +194,18 @@ the server). Command entry points live beside the stage they drive:
         repositories/        chunked_store (viewport reads), partition_cache
                              (process-wide columnar LRU + vectorized viewport/
                              slider masks), candidates (parquet read side),
-                             restrictions (load stored layers)
+                             restrictions (load stored layers), collections
+                             (SQLite snapshots and cursor pagination)
         services/            zones, restrictions (serving helpers)
         router/              HTTP layer: one APIRouter per resource (regions,
-                             zones, anchors, density, restrictions) plus
+                             zones, anchors, density, restrictions, collections) plus
                              deps.py (bbox parsing, region cache, app.state access)
                              and serializers.py (domain → GeoJSON)
 
-Dependencies flow router → services → repositories → models/core, and both
-stages depend only on the shared `core/` + `models/`. The one exception is the
-offline `etls/density/`, which aggregates the already-precomputed
-store and so reads back through the server-side read layer
-(`server/repositories/chunked_store` + `candidates`); that dependency only ever
-points etls → server, never the reverse.
+Dependencies flow router → services → repositories → models/core. The offline
+density and collections ETLs reuse the server's precomputed-data readers.
+Collections also reuse zone clustering and GeoJSON serialization. These
+dependencies point from ETL to server code.
 
 ## Architecture
 
@@ -281,6 +285,89 @@ written to `data/spain/restrictions/<id>.parquet` and clipped to the viewport on
 `GET /restrictions`. Tooltips are in English (the base/source-of-truth
 language for restrictions text; see i18n below).
 
+## Scouting-zone collections
+
+**Build and enrichment.** Run `just etl-collections <country>` after updating
+candidate partitions or protected-area parquet layers, then run
+`just etl-collections-enrich <country>`. Neither command needs a terrain
+download. Both accept `--data-dir`. Register builders and optional enrichers in
+`highliner/etls/collections/registry.py`.
+
+- The `exposure` builder makes one collection per region with a `grid.json`,
+  including empty regions. It clusters and deduplicates precomputed pairs for
+  spans over 70 m and up to 300 m. It ranks the zones by descending peak modeled
+  exposure, breaks ties by stable zone ID, and selects zones at least 1 km apart
+  by polygon distance. Zone IDs are hashes of normalized WGS84 geometry. A
+  collection centers on its top zone, or on the grid bounds center when empty.
+- The builder intersects each selected zone polygon with the country's
+  registered protected-area layers in WGS84. It saves the intersecting IDs in
+  each feature's `properties.restriction_layers`, with an empty array when
+  there are no matches in the available layers. This is footprint intersection,
+  including boundary touches, and applies independently of map settings.
+- Titles are generated in `collections/names.py` from readable region names,
+  using locale-specific labels for Spain and an optional per-region UTF-8
+  `display_name` override. Other regions fall back to a humanized directory
+  name. For `catalonia` the titles are “Els spots més exposats de Catalunya”,
+  “Los spots más expuestos de Cataluña”, and “The most exposed spots in
+  Catalonia”.
+- Enrichment uses a cached GeoNames country dump selected by `country_code`,
+  or a local dump passed with `--gazetteer`. It prefers nearby named terrain
+  within 3 km and falls back to a settlement. Wikimedia Commons lookups cover
+  the first 20 zones per collection by default. `--photo-limit 0` runs names
+  only. Matches are reused when the gazetteer and zone centers match. Photo
+  lookups are shared by place and misses may be retried after seven days.
+  The first available photo in zone order supplies the cover. Photos depict
+  nearby places. Keep source, creator and license with the image and credit
+  GeoNames for names.
+
+**Storage and API.** The unified database is
+`data/<country>/collections.sqlite3`. `collection` stores metadata keyed by
+`(kind, region)`, including localized titles in the JSON `names` column.
+`collection_zone` stores ordered membership, stable zone IDs and WGS84
+GeoJSON. Enrichment uses `zone_enrichment` by zone ID and `collection_cover`
+by kind and region. Legacy `collections-enrichment.sqlite3` and
+`ranking-enrichment.sqlite3` can seed caches. The builder stages its output and
+publishes it transactionally. Identical builds retain the same snapshot ID.
+Readers use fresh read transactions on pooled read-only SQLite connections.
+Names from enrichment and covers are served only for the matching snapshot.
+
+- `GET /collections?country=spain` lists summaries with localized `names`
+  keyed by `ca`, `es`, and `en`. The top-level `name` is the English title
+  when available and provides a fallback for older snapshots. A country
+  without a collections database returns an empty list.
+- `GET /collections/{kind}/{region}?country=spain&limit=20` returns the summary
+  and `zones` in original rank order. Each item includes `id`, `position`,
+  `zone` and nullable `enrichment`. The saved overlap IDs are at
+  `zone.properties.restriction_layers`. Send `next_cursor` as `cursor` to
+  load another page. A null cursor marks the end. A stale snapshot cursor
+  returns HTTP 409, and the client restarts at page one.
+- `exclude_in_restriction=enp,zec,zepa` excludes items intersecting any listed
+  layer before pagination. Repeated parameters are also accepted. Existing
+  items without overlap metadata remain eligible. The filter preserves
+  original positions, so displayed ranks may have gaps. Changing the layer
+  set starts a new browse from page one.
+
+**Discover UI.** `frontend/src/components/DiscoverControl.tsx` opens a
+right-hand sidebar on desktop and a dock below the map on narrow screens.
+Collection cards use covers with linked photo credits and show a fallback
+illustration when an image is unavailable. Details in `CollectionItems.tsx`
+show ranked zones, peak modeled exposure and localized protected-area labels.
+Load more appends a page. Selecting a zone centers the map and highlights the
+item while leaving the sidebar and loaded pages open. In **Exclude** mode the
+frontend sends the enabled restriction layer IDs. **Informative** mode keeps
+the full list and shows badges on intersecting items.
+
+**Spain data.** `catalonia` is the configured full region. `catalonia2` and
+`catalunya` are duplicate legacy subsets with identical bounds and candidate
+data. They were removed from the local collections database. A normal rebuild
+scans all region grids on disk, so rebuild from the intended region directories
+if those legacy inputs are still present. The local marked-zone rebuild used
+the 19 published regions and retained Spain's existing restriction layers.
+
+**Checks.** Use `tests/test_collections_etl.py`, `tests/test_collections_enrich.py`,
+`tests/highliner/server/router/test_collections.py` and
+`frontend/src/components/DiscoverControl.test.tsx` for focused verification.
+
 ## Data layout (gitignored)
 
 Both `data/` and `cache/` are partitioned by country at the top level (all
@@ -294,10 +381,13 @@ region requests use that index, including its on-disk country.
     data/<country>/<region>/tiles/                       transient DTM tile cache, deleted once a chunk finishes
     data/<country>/<region>/density/z{z}.npz             zoomed-out density pyramid (optional, `etl-density <country> <workers>`)
     data/<country>/restrictions/<id>.parquet             protected-area overlays (national per country)
+    data/<country>/collections.sqlite3                  collection metadata, ranked zones, and enrichment
+    data/<country>/<region>/display_name                 Optional UTF-8 region label override for collection titles
     data/<country>/display_name                          Optional UTF-8 label shown in both country selectors
     data/<country>/country_code                          ISO 3166-1 alpha-2 code for automatic initial-country selection
     cache/<country>/mdt05_tiles/                         persistent CNIG MDT05 sheet cache (national, cross-region)
     cache/<country>/mdt05_sheet_index/                   cached CNIG sheet-index catalog queries
+    cache/collections-geonames/<ISO2>.zip               cached GeoNames country gazetteer, with legacy ranking-geonames fallback
 
 For example, put `United Kingdom` in `data/united_kingdom/display_name` and
 restart the server to refresh its cached country list. Countries without a
@@ -307,8 +397,8 @@ as `French Polynesia`.
 A missing or invalid country code preserves manual availability but excludes the
 country from IP-based automatic selection.
 
-The `cache/` folder is a sibling of `data/` (not under it): it holds only
-re-downloadable CNIG DTM sheets shared across a country's regions, so it can be
+The `cache/` folder is a sibling of `data/` (not under it): it holds
+re-downloadable inputs such as CNIG DTM sheets and GeoNames gazetteers, so it can be
 wiped without losing any precomputed output. `data/` holds derived results plus
 the transient per-chunk `tiles/` scratch, deleted as each chunk finishes. The
 server discovers regions by scanning `data/*/*/grid.json`, so region names must

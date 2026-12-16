@@ -205,7 +205,7 @@ export function PlaceSearch({ apiKey, getCenter, onSelect }: PlaceSearchProps) {
       <div
         id={fieldId}
         className={cn(
-          "pointer-events-auto absolute left-12 right-0 top-0 rounded-[14px] bg-card/[0.97] shadow-panel backdrop-blur-[10px] focus-within:ring-1 focus-within:ring-ring md:relative md:left-auto md:block",
+          "pointer-events-auto absolute inset-x-0 top-12 rounded-[14px] bg-card/[0.97] shadow-panel backdrop-blur-[10px] focus-within:ring-1 focus-within:ring-ring md:relative md:inset-auto md:block",
           !expanded && "hidden",
         )}
       >

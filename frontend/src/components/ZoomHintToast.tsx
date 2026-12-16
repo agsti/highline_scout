@@ -22,7 +22,7 @@ export function ZoomHintToast({ active }: { active: boolean }) {
   return (
     <div
       role="status"
-      className="pointer-events-none absolute left-1/2 top-[78px] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-ink/85 px-[13px] py-1.5 text-[11px] font-semibold text-primary-foreground md:hidden"
+      className="pointer-events-none absolute left-1/2 top-[130px] z-[1000] -translate-x-1/2 whitespace-nowrap rounded-full bg-ink/85 px-[13px] py-1.5 text-[11px] font-semibold text-primary-foreground md:hidden"
     >
       {t("densityHint")}
     </div>

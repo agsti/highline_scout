@@ -3,14 +3,17 @@ import type { ReactNode } from "react";
 interface AppShellProps {
   map: ReactNode;
   chrome: ReactNode;
+  sidebar?: ReactNode;
 }
 
-// The map is full-bleed; every control floats above it (see MapChrome).
-export function AppShell({ map, chrome }: AppShellProps) {
+export function AppShell({ map, chrome, sidebar }: AppShellProps) {
   return (
-    <div className="relative h-dvh overflow-hidden bg-background text-foreground">
-      <main className="absolute inset-0">{map}</main>
-      {chrome}
+    <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground md:flex-row">
+      <div className="relative min-h-0 min-w-0 flex-1">
+        <main className="absolute inset-0">{map}</main>
+        {chrome}
+      </div>
+      {sidebar}
     </div>
   );
 }

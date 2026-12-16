@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { AboutDialog } from "./components/AboutDialog";
+import { DiscoverControl } from "./components/DiscoverControl";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { AppShell } from "./components/AppShell";
 import { FilterControls, type LengthRange } from "./components/FilterControls";
@@ -19,8 +20,9 @@ import {
   readSavedCountry,
   saveCountry,
 } from "./lib/countrySelection";
-import { bboxLonLatParam, type MapViewState } from "./lib/geo";
+import type { MapViewState } from "./lib/geo";
 import { useI18n } from "./lib/i18n";
+import { DENSITY_MAX_ZOOM } from "./lib/map-style";
 import type { CountryEntry, RestrictionAreaMode, RestrictionLayerMeta } from "./types/highliner";
 
 const DEFAULT_LENGTH_RANGE: LengthRange = [20, 150];
@@ -73,7 +75,7 @@ export function App() {
   const { t } = useI18n();
   const tRef = useRef(t);
   const [error, setError] = useState<{ id: number; message: string } | null>(null);
-  const [, setViewportBbox] = useState("");
+  const mapRef = useRef<L.Map>();
   const [draftLengthRange, setDraftLengthRange] = useState<LengthRange>(DEFAULT_LENGTH_RANGE);
   const [draftMinExposure, setDraftMinExposure] = useState(DEFAULT_MIN_EXPOSURE);
   const [appliedLengthRange, setAppliedLengthRange] = useState<LengthRange>(DEFAULT_LENGTH_RANGE);
@@ -102,6 +104,7 @@ export function App() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [densityMode, setDensityMode] = useState(false);
+  const [discoverOpen, setDiscoverOpen] = useState(false);
 
   function closeNewsletter() {
     setPopupCookie(NEWSLETTER_COOKIE);
@@ -209,7 +212,7 @@ export function App() {
   const countryBounds = countries.find((entry) => entry.id === country)?.bounds_lonlat;
 
   const handleViewportChange = useCallback((map: L.Map) => {
-    setViewportBbox(bboxLonLatParam(map.getBounds()));
+    mapRef.current = map;
   }, []);
 
   const canApply =
@@ -308,6 +311,17 @@ export function App() {
             onDensityModeChange={setDensityMode}
           />
         }
+        sidebar={discoverOpen && (
+          <DiscoverControl
+            country={country}
+            restrictionLayers={restrictionLayers}
+            excludedLayers={restrictionAreaMode === "exclude" ? enabledRestrictions : []}
+            onClose={() => setDiscoverOpen(false)}
+            onSelect={([lng, lat]) => {
+              mapRef.current?.setView([lat, lng], DENSITY_MAX_ZOOM + 1);
+            }}
+          />
+        )}
         chrome={
           <MapChrome
             summary={summary}
@@ -321,6 +335,8 @@ export function App() {
             sheetOpen={sheetOpen}
             onSheetOpenChange={setSheetOpen}
             onAbout={() => setAboutOpen(true)}
+            discoverOpen={discoverOpen}
+            onDiscoverToggle={() => setDiscoverOpen((open) => !open)}
             countries={countries}
             country={country}
             onCountryChange={handleCountryChange}

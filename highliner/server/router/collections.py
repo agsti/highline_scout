@@ -20,6 +20,10 @@ class CollectionPageQuery(BaseModel):
     country: str = Field(default=config.DEFAULT_COUNTRY, pattern=_COUNTRY)
     cursor: str | None = Field(default=None, pattern=r"^[a-f0-9]{32,64}:[0-9]{1,18}$")
     limit: int = Field(default=20, ge=1, le=100)
+    exclude_in_restriction: list[str] = Field(
+        default_factory=list,
+        description="Layer IDs to exclude, repeated or comma-separated.",
+    )
 
 
 @router.get("/collections")
@@ -46,7 +50,13 @@ def collection(
         if store is None:
             raise HTTPException(404, "Collection not found")
         try:
-            result = store.page(kind, region, page.cursor, page.limit)
+            excluded = sorted({
+                layer.strip()
+                for value in page.exclude_in_restriction
+                for layer in value.split(",")
+                if layer.strip()
+            })
+            result = store.page(kind, region, page.cursor, page.limit, excluded)
         except CollectionChangedError as exc:
             raise HTTPException(
                 409, "Collection changed. Restart from the first page.",

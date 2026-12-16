@@ -165,7 +165,8 @@ def _enrich_photos(
         "ORDER BY position, region",
         (kind, photo_limit),
     )
-    places = {matches[zone_id].id: matches[zone_id] for (zone_id,) in rows}
+    places = {matches[zone_id].id: matches[zone_id]
+              for (zone_id,) in rows if zone_id in matches}
     with requests.Session() as session:
         session.headers["User-Agent"] = USER_AGENT
         failures = 0
@@ -187,6 +188,7 @@ def _enrich_photos(
 
 def _write_covers(
     db: sqlite3.Connection, kind: str, photo_limit: int,
+    eligible: dict[str, Place],
 ) -> None:
     photos = {
         row[0]: row[1:] for row in db.execute(
@@ -200,7 +202,7 @@ def _write_covers(
         "SELECT region, zone_id FROM collection_zone WHERE kind = ? "
         "ORDER BY region, position", (kind,),
     ):
-        if zone_id in photos:
+        if zone_id in photos and zone_id in eligible:
             covers.setdefault(region, photos[zone_id])
 
     snapshot_id, = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
@@ -211,9 +213,16 @@ def _write_covers(
     ))
 
 
-def enrich_exposure(
+def enrich_nearby(
     db: sqlite3.Connection, gazetteer: Gazetteer, kind: str, photo_limit: int,
 ) -> None:
     matches = _persist_names(db, gazetteer, kind)
+    if kind == "rivers":
+        gorge_zones = db.execute(
+            "SELECT zone_id FROM zone_place "
+            "WHERE feature_code IN ('CNYN', 'GRGE') AND distance_m <= 3000"
+        )
+        matches = {zone_id: matches[zone_id]
+                   for zone_id, in gorge_zones if zone_id in matches}
     _enrich_photos(db, matches, kind, photo_limit)
-    _write_covers(db, kind, photo_limit)
+    _write_covers(db, kind, photo_limit, matches)

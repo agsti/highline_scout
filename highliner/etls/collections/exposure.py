@@ -14,10 +14,14 @@ from shapely.geometry import Polygon
 from shapely.ops import transform
 
 from highliner.core import config
+from highliner.core.restrictions import LAYERS
 from highliner.etls.collections.models import Collection, CollectionZone
+from highliner.etls.collections.names import exposure_names
 from highliner.models.candidate import Candidate, PairFilter
 from highliner.models.zone import Zone
 from highliner.server.repositories import chunked_store, partition_cache
+from highliner.server.repositories.chunked_store import Grid
+from highliner.server.repositories.restrictions import load_layer
 from highliner.server.router.serializers import zones_to_geojson
 from highliner.server.services.zones import build_zones, dedup_candidates
 
@@ -55,29 +59,55 @@ def _rank(zones: list[RankedZone]) -> Iterator[RankedZone]:
         yield zone
 
 
-def _feature(ranked: RankedZone, crs: str) -> dict[str, Any]:
+def _restriction_layers(country: Path, zones: list[RankedZone]) -> list[list[str]]:
+    matches: list[list[str]] = [[] for _ in zones]
+    if not zones:
+        return matches
+    polygons = [zone.lonlat for zone in zones]
+    for layer_id in LAYERS:
+        path = country / "restrictions" / f"{layer_id}.parquet"
+        if path.is_file():
+            index = load_layer(str(path)).sindex
+            for zone_index in set(index.query(polygons, predicate="intersects")[0]):
+                matches[zone_index].append(layer_id)
+    return matches
+
+
+def _feature(ranked: RankedZone, crs: str, restrictions: list[str]) -> dict[str, Any]:
     feature: dict[str, Any] = zones_to_geojson([ranked.zone], crs)["features"][0]
     center = ranked.lonlat.centroid
     feature["properties"]["center"] = [center.x, center.y]
+    feature["properties"]["restriction_layers"] = restrictions
     return feature
 
 
-def build_exposure(region: Path) -> Collection:
-    grid = chunked_store.read_grid(region)
+def region_pairs(region: Path, grid: Grid) -> list[Candidate]:
     pairs: list[Candidate] = []
     for partition in sorted((region / "pairs").glob("q_*.parquet")):
         columns = partition_cache.pair_columns(partition)
         pairs.extend(columns.select(grid.bbox, PAIR_FILTER))
+    return dedup_candidates(pairs)
 
-    ranked = []
-    for zone in build_zones(dedup_candidates(pairs)):
-        lonlat = _project(zone.polygon, grid.crs, config.WGS84_CRS)
-        zone_id = sha256(normalize(lonlat).wkb).hexdigest()
-        ranked.append(RankedZone(lonlat, zone, zone_id))
 
-    members = tuple(
-        CollectionZone(zone.zone_id, _feature(zone, grid.crs)) for zone in _rank(ranked)
+def identify_zone(zone: Zone, crs: str) -> RankedZone:
+    lonlat = _project(zone.polygon, crs, config.WGS84_CRS)
+    return RankedZone(lonlat, zone, sha256(normalize(lonlat).wkb).hexdigest())
+
+
+def collection_members(
+    region: Path, grid: Grid, selected: list[RankedZone],
+) -> tuple[CollectionZone, ...]:
+    restrictions = _restriction_layers(region.parent, selected)
+    return tuple(
+        CollectionZone(zone.zone_id, _feature(zone, grid.crs, layers))
+        for zone, layers in zip(selected, restrictions, strict=True)
     )
+
+
+def regional_collection(
+    region: Path, grid: Grid, members: tuple[CollectionZone, ...],
+    names: dict[str, str],
+) -> Collection:
     if members:
         lon, lat = members[0].feature["properties"]["center"]
     else:
@@ -85,4 +115,12 @@ def build_exposure(region: Path) -> Collection:
         lon, lat = _transformer(grid.crs, config.WGS84_CRS).transform(
             (west + east) / 2, (south + north) / 2,
         )
-    return Collection(region.name, lon, lat, members)
+    return Collection(region.name, lon, lat, members, names=names)
+
+
+def build_exposure(region: Path) -> Collection:
+    grid = chunked_store.read_grid(region)
+    zones = build_zones(region_pairs(region, grid))
+    ranked = [identify_zone(zone, grid.crs) for zone in zones]
+    members = collection_members(region, grid, list(_rank(ranked)))
+    return regional_collection(region, grid, members, exposure_names(region))

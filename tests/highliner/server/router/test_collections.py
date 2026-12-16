@@ -18,13 +18,16 @@ def test_collections_list_by_name_and_page_zones_with_matching_enrichment(
     with sqlite3.connect(country / "collections.sqlite3") as db:
         db.executescript(_SCHEMA)
         db.execute("INSERT INTO snapshot VALUES (?)", (_SNAPSHOT_ID,))
-        db.executemany("INSERT INTO collection VALUES (?, ?, ?, 1, 42, NULL)", [
+        db.executemany("INSERT INTO collection VALUES (?, ?, ?, 1, 42, NULL, '{}')", [
             ("exposure", "a", "Zebra"),
             ("exposure", "z", "alpha"),
         ])
         db.executemany(
-            "INSERT INTO collection_zone VALUES ('exposure', 'z', ?, ?, '{}')",
-            [(1, "zone-a"), (2, "zone-b")],
+            "INSERT INTO collection_zone VALUES ('exposure', 'z', ?, ?, ?)",
+            [
+                (1, "zone-a", '{"properties":{"restriction_layers":["enp"]}}'),
+                (2, "zone-b", '{"properties":{"restriction_layers":[]}}'),
+            ],
         )
         db.executescript(SCHEMA)
         db.execute("INSERT INTO enriched_snapshot VALUES (?)", (_SNAPSHOT_ID,))
@@ -52,10 +55,12 @@ def test_collections_list_by_name_and_page_zones_with_matching_enrichment(
     first = response.json()
     assert [zone["id"] for zone in first["zones"]] == ["zone-a"]
     assert first["zones"][0]["enrichment"]["name"] == "Gorge"
+    assert first["zones"][0]["zone"]["properties"]["restriction_layers"] == ["enp"]
     cursor = first["next_cursor"]
     assert cursor == f"{_SNAPSHOT_ID}:1"
     second = client.get(path, params={"cursor": cursor, "limit": 1}).json()
     assert [zone["id"] for zone in second["zones"]] == ["zone-b"]
+    assert second["zones"][0]["zone"]["properties"]["restriction_layers"] == []
     assert second["next_cursor"] is None
     assert client.get("/collections/exposure/a").json()["zones"] == []
     assert client.get("/collections/exposure/missing").status_code == 404
@@ -66,3 +71,38 @@ def test_collections_list_by_name_and_page_zones_with_matching_enrichment(
     refreshed = client.get(path).json()
     assert refreshed["image"] is None
     assert refreshed["zones"][0]["enrichment"] is None
+
+
+def test_exclude_in_restriction_filters_before_pagination(tmp_path: Path) -> None:
+    country = tmp_path / "spain"
+    country.mkdir()
+    with sqlite3.connect(country / "collections.sqlite3") as db:
+        db.executescript(_SCHEMA)
+        db.execute("INSERT INTO snapshot VALUES (?)", (_SNAPSHOT_ID,))
+        db.execute(
+            "INSERT INTO collection VALUES ('exposure', 'z', 'Z', 1, 42, NULL, '{}')",
+        )
+        db.executemany(
+            "INSERT INTO collection_zone VALUES ('exposure', 'z', ?, ?, ?)",
+            [
+                (1, "zone-a", '{"properties":{"restriction_layers":["enp","zec"]}}'),
+                (2, "zone-b", '{"properties":{"restriction_layers":[]}}'),
+                (3, "zone-c", '{"properties":{"restriction_layers":["zepa"]}}'),
+                (4, "zone-d", '{}'),
+            ],
+        )
+    with TestClient(create_app(tmp_path)) as client:
+        path = "/collections/exposure/z"
+        filters = [("exclude_in_restriction", "enp,zec"),
+                   ("exclude_in_restriction", "zepa"), ("limit", "1")]
+        first = client.get(path, params=filters).json()
+        assert [zone["id"] for zone in first["zones"]] == ["zone-b"]
+        second = client.get(
+            path, params=[*filters, ("cursor", first["next_cursor"])],
+        ).json()
+        assert [zone["id"] for zone in second["zones"]] == ["zone-d"]
+        assert second["next_cursor"] is None
+        only_enp = client.get(path, params={"exclude_in_restriction": "enp"}).json()
+        assert [zone["id"] for zone in only_enp["zones"]] == [
+            "zone-b", "zone-c", "zone-d",
+        ]

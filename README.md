@@ -72,12 +72,36 @@ Run the collections ETL after updating a country's candidate partitions.
     just etl-collections spain
 
 It publishes `data/spain/collections.sqlite3` in a transaction, with one exposure
-collection per region. The collection uses the region name and the top zone's
-center. An empty collection uses the center of the region's grid bounds. Zones
+collection per region. Each collection has a title in Catalan, Spanish, and English and uses the top
+zone's center. An empty collection uses the center of the region's grid bounds. Zones
 are ordered by peak modeled exposure for spans over 70 m and up to 300 m, with
 at least 1 km between selected zone boundaries. The `collection` table is keyed
 by `(kind, region)` and `collection_zone` stores the zones in position order.
+The build records intersecting protected-area layer IDs for each zone from the
+country’s precomputed restriction layers. Rebuild collections after updating those layers.
 New kinds are registered in `highliner/etls/collections/registry.py`.
+
+For Spain’s river collections, download MITECO’s
+[Tramos de ríos archive](https://gis.miteco.gob.es/descargas/app/DescargaFichero?f=riospfafs.zip)
+and place it at `data/spain/rivers/riospfafs.zip`. Run `just etl-collections spain`
+to publish one `rivers` collection per region alongside the exposure collections.
+Use `just etl-collections spain --only rivers` to build and replace only river
+collections. Existing exposure collections and their current enrichment stay
+available. Add `--in-place` to require an existing SQLite database and update it
+transactionally. Use `--only exposure` to rebuild only exposure collections.
+The river build runs when the archive is present. It keeps zones with at least
+one candidate span within 100 m of a mapped river line and ranks them by that
+distance, then by peak exposure. A span intersecting a river line has distance
+zero. Zone properties include `river_distance_m`, `intersects_river`,
+`river_name` (when named by MITECO), and `river_source`. The build uses the
+available river linework as supplied.
+The ETL checks each river zone’s full footprint against Spain’s precomputed
+ENP, ZEC, and ZEPA layers. Discover shows overlaps in Informative mode and
+omits zones that intersect any enabled protected-area layer in Exclude mode.
+Run `just etl-restriction spain` to build or refresh those layers before
+rebuilding collections.
+
+Fuente: Ministerio para la Transición Ecológica y el Reto Demográfico.
 
 After building collections, run enrichment for nearby names and cover images.
 
@@ -87,7 +111,8 @@ After building collections, run enrichment for nearby names and cover images.
 Enrichment uses a cached GeoNames country dump or a local dump passed with
 `--gazetteer`. It prefers nearby named terrain within 3 km and falls back to
 a settlement when available. It checks Wikimedia Commons for reusable photos
-for the first 20 zones in each exposure collection by default. Zones that
+for the first 20 zones in each collection by default. River covers use credited
+photos of named gorges or canyons matched within 3 km of a zone. Zones that
 match the same place share lookups, and misses are retried after seven days.
 
 Both commands use `data/spain/collections.sqlite3`. Enrichment exposes
@@ -109,13 +134,15 @@ zone-to-place matches when the GeoNames dump and zone centers match the cache,
 and discards matches for removed zones. Wikimedia photos are cached by place
 across builds, including unsuccessful searches for seven days.
 
-`GET /collections?country=spain` lists collection summaries by name.
+`GET /collections?country=spain` lists collection summaries with localized titles in the `names` object.
 `GET /collections/exposure/<region>?country=spain&limit=20` returns the summary
 and the first page of zones in collection order. Pass the returned
 `next_cursor` as `cursor` to continue scrolling. A null cursor marks the final
-page. If the collections change mid-scroll, the endpoint responds with
-HTTP 409 and the client can restart from the first page. Covers and zone
-enrichment are included when they match the current snapshot.
+page. Pass comma-separated protected-area layer IDs in `exclude_in_restriction`
+to omit intersecting zones before pagination. If the collections change
+mid-scroll, the endpoint responds with HTTP 409 and the client can restart from
+the first page. Covers and zone enrichment are included when they match the
+current snapshot.
 
 ## Tests
 

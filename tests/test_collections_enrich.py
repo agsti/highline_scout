@@ -20,7 +20,7 @@ def test_enriches_zones_and_uses_first_available_photo_as_cover(
     with sqlite3.connect(snapshot) as db:
         db.executescript(_SCHEMA)
         db.execute("INSERT INTO snapshot VALUES ('test-snapshot')")
-        db.executemany("INSERT INTO collection VALUES (?, ?, ?, 1, 42, NULL)", [
+        db.executemany("INSERT INTO collection VALUES (?, ?, ?, 1, 42, NULL, '{}')", [
             ("exposure", "local", "Local"),
             ("exposure", "empty", "Empty"),
             ("exposure", "other", "Other"),
@@ -121,6 +121,50 @@ def _assert_incremental(
         assert name == ("New Ridge",)
     assert len(matches) == 3
     assert calls == [2]
+
+
+def test_river_enrichment_uses_a_credited_gorge_cover(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    snapshot = tmp_path / "collections.sqlite3"
+    with sqlite3.connect(snapshot) as db:
+        db.executescript(_SCHEMA)
+        db.execute("INSERT INTO snapshot VALUES ('test-snapshot')")
+        db.execute(
+            "INSERT INTO collection VALUES "
+            "('rivers', 'local', 'Local', 1, 42, NULL, '{}')"
+        )
+        db.executemany(
+            "INSERT INTO collection_zone VALUES ('rivers', 'local', ?, ?, ?)", [
+                (1, "town", '{"properties":{"center":[1,42]}}'),
+                (2, "gorge", '{"properties":{"center":[1.1,42]}}'),
+            ],
+        )
+    gazetteer = tmp_path / "ES.txt"
+    gazetteer.write_text(
+        "1\tTown\tTown\t\t42\t1\tP\tPPL\n"
+        "2\tNamed Gorge\tNamed Gorge\t\t42\t1.1\tT\tGRGE\n"
+    )
+    photo = Photo("gorge.jpg", "source", "creator", "CC BY", "license")
+    calls = []
+
+    def find_photo(_session: requests.Session, place: Place) -> Photo:
+        calls.append(place.name)
+        return photo
+
+    monkeypatch.setattr("highliner.etls.collections.enrichment.find_photo", find_photo)
+    monkeypatch.setattr(
+        "highliner.etls.collections.enrichment.time.sleep", lambda _: None,
+    )
+    enrich_collections(tmp_path, gazetteer, 2)
+    enrich_collections(tmp_path, gazetteer, 2)
+    assert calls == ["Named Gorge"]
+    with sqlite3.connect(snapshot) as db:
+        names = db.execute("SELECT name FROM zone_place ORDER BY zone_id").fetchall()
+        assert names == [("Named Gorge",), ("Town",)]
+        assert db.execute(
+            "SELECT image_url, image_creator, image_license FROM collection_cover"
+        ).fetchone() == ("gorge.jpg", "creator", "CC BY")
 
 
 def test_commons_photo_requires_a_matching_name_and_reuse_credit() -> None:

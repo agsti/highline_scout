@@ -33,6 +33,13 @@ def build_zones(candidates: list[Candidate],
     Pair endpoints always join the same zone (merging both rims of a gap);
     additionally, any two paired anchors within `cluster_dist` are merged.
     """
+    return [zone for zone, _ in group_zone_pairs(candidates, cluster_dist)]
+
+
+def group_zone_pairs(
+    candidates: list[Candidate], cluster_dist: float = config.CLUSTER_DIST_M,
+) -> list[tuple[Zone, list[Candidate]]]:
+    """Return each zone with the candidate spans that form it."""
     if not candidates:
         return []
 
@@ -65,7 +72,7 @@ def build_zones(candidates: list[Candidate],
         hull = MultiPoint([(anchors[i].x, anchors[i].y) for i in idxs]).convex_hull
         exposures = [p.exposure for p in pairs]
         lengths = [p.length for p in pairs]
-        zones.append(Zone(
+        zone = Zone(
             polygon=hull.buffer(config.ZONE_BUFFER_M),
             height_min=min(exposures),
             height_max=max(exposures),
@@ -73,8 +80,9 @@ def build_zones(candidates: list[Candidate],
             length_max=max(lengths),
             n_anchors=len(idxs),
             n_pairs=len(pairs),
-        ))
-    return sorted(zones, key=lambda z: z.height_max, reverse=True)
+        )
+        zones.append((zone, pairs))
+    return sorted(zones, key=lambda item: item[0].height_max, reverse=True)
 
 
 def reproject_candidates(cands: list[Candidate], src_crs: str,

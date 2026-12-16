@@ -73,3 +73,39 @@ export type RestrictionFeature = Feature<
 export type RestrictionFeatureCollection = FeatureCollection<RestrictionFeature>;
 
 export type RestrictionAreaMode = "informative" | "exclude";
+
+export interface CollectionCover {
+  image_url: string;
+  image_source?: string | null;
+  image_creator?: string | null;
+  image_license?: string | null;
+  image_license_url?: string | null;
+}
+
+export interface CollectionSummary {
+  kind: string;
+  region: string;
+  name: string;
+  names?: Partial<Record<"ca" | "es" | "en", string>>;
+  image?: CollectionCover | null;
+  center: [longitude: number, latitude: number];
+}
+
+export interface CollectionItem {
+  id: string;
+  position: number;
+  zone: Feature<PolygonGeometry, ZoneProperties & {
+    center: CollectionSummary["center"];
+    restriction_layers?: string[];
+    river_name?: string | null;
+    river_distance_m?: number;
+    intersects_river?: boolean;
+    river_source?: string;
+  }>;
+  enrichment: { name: string | null } | null;
+}
+
+export interface CollectionPage extends CollectionSummary {
+  zones: CollectionItem[];
+  next_cursor: string | null;
+}

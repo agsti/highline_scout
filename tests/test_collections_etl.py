@@ -1,14 +1,19 @@
 import json
 import sqlite3
 from pathlib import Path
+from zipfile import ZipFile
 
+import geopandas as gpd
 import pytest
+from fastapi.testclient import TestClient
+from shapely.geometry import LineString, box
 
 from highliner.etls.chunk.candidates import save_candidates
 from highliner.etls.collections.enrichment import SCHEMA
 from highliner.etls.collections.snapshot import rebuild_collections
 from highliner.models.anchor import Anchor
 from highliner.models.candidate import Candidate
+from highliner.server.app import create_app
 
 
 def test_rebuild_creates_one_exposure_collection_per_region(tmp_path: Path) -> None:
@@ -32,15 +37,29 @@ def test_rebuild_creates_one_exposure_collection_per_region(tmp_path: Path) -> N
         if pairs:
             save_candidates(pairs, folder / "pairs" / "q_0_0.parquet")
 
+    restrictions = country / "restrictions"
+    restrictions.mkdir()
+    crossing = box(400_000, 4_609_900, 400_010, 4_610_100)
+    layer = gpd.GeoDataFrame(geometry=[crossing, crossing], crs="EPSG:25831")
+    layer.to_crs("EPSG:4326").to_parquet(restrictions / "enp.parquet")
+
     snapshot = rebuild_collections(country)
     query = "SELECT region, position, zone_id, zone FROM collection_zone ORDER BY 1, 2"
     with sqlite3.connect(snapshot) as db:
         snapshot_id = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
         rows = db.execute(query).fetchall()
+        names, = db.execute(
+            "SELECT names FROM collection WHERE region = 'east'"
+        ).fetchone()
         collections = db.execute(
             "SELECT kind, region, name, center_lon, center_lat, image_url "
             "FROM collection ORDER BY region"
         ).fetchall()
+    assert json.loads(names) == {
+        "ca": "Els spots més exposats d’East",
+        "es": "Los spots más expuestos de East",
+        "en": "The most exposed spots in East",
+    }
     assert [(kind, region, name) for kind, region, name, *_ in collections] == [
         ("exposure", "east", "east"),
         ("exposure", "empty", "empty"),
@@ -50,6 +69,9 @@ def test_rebuild_creates_one_exposure_collection_per_region(tmp_path: Path) -> N
             for region, pos, _, zone in rows] == [
         ("east", 1, 100), ("east", 2, 75), ("west", 1, 99),
     ]
+    first, second = [json.loads(row[3])["properties"] for row in rows[:2]]
+    assert first["restriction_layers"] == ["enp"]
+    assert second["restriction_layers"] == []
     assert list(collections[0][3:5]) == json.loads(rows[0][3])["properties"]["center"]
     assert -180 < collections[1][3] < 180
     assert -90 < collections[1][4] < 90
@@ -116,3 +138,107 @@ def test_rebuild_imports_and_preserves_legacy_enrichment(tmp_path: Path) -> None
         assert db.execute("SELECT filename FROM enrichment_import").fetchall() == [
             (legacy.name,),
         ]
+
+
+def _seed_exposure_snapshot(
+    country: Path,
+) -> tuple[Path, str, list[tuple[str, str, int, str, str]]]:
+    snapshot = rebuild_collections(country, only="exposure")
+    with sqlite3.connect(snapshot) as db:
+        initial_id, = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
+        exposure_rows = db.execute("SELECT * FROM collection_zone").fetchall()
+        db.execute("INSERT INTO enriched_snapshot VALUES (?)", (initial_id,))
+        db.execute(
+            "INSERT INTO collection_cover VALUES "
+            "('exposure', 'catalonia', ?, 'photo', 'source', 'creator', "
+            "'license', 'link')",
+            (initial_id,),
+        )
+    return snapshot, initial_id, exposure_rows
+
+
+def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
+    country = tmp_path / "spain"
+    region = country / "catalonia"
+    (region / "pairs").mkdir(parents=True)
+    y = 4_610_000
+    (region / "grid.json").write_text(json.dumps({
+        "bbox": [390000, 4600000, 420000, 4630000],
+        "chunk_m": 10000, "crs": "EPSG:25831",
+    }))
+    pairs = [
+        Candidate(Anchor(x, y, 500, ()), Anchor(x + 100, y, 500, ()), 100, height, 0)
+        for x, height in ((400_000, 70), (402_000, 90), (404_000, 150))
+    ]
+    save_candidates(pairs, region / "pairs" / "q_0_0.parquet")
+
+    with pytest.raises(ValueError, match="No existing collections database"):
+        rebuild_collections(country, only="exposure", in_place=True)
+    snapshot, initial_id, exposure_rows = _seed_exposure_snapshot(country)
+    inode = snapshot.stat().st_ino
+    with pytest.raises(ValueError, match="No rivers collections built"):
+        rebuild_collections(country, only="rivers", in_place=True)
+
+    lines = [
+        LineString([(400_050, y - 10), (400_050, y + 10)]),
+        LineString([(402_000, y + 100), (402_100, y + 100)]),
+        LineString([(404_000, y + 101), (404_100, y + 101)]),
+    ]
+    gpd.GeoDataFrame(
+        {"Nom_Rio": ["  Riu Segre  ", "SIN NOMBRE", "Distant river"]},
+        geometry=lines, crs="EPSG:25831",
+    ).to_file(tmp_path / "rivers.shp")
+    source = country / "rivers" / "riospfafs.zip"
+    source.parent.mkdir()
+    with ZipFile(source, "w") as archive:
+        for path in tmp_path.glob("rivers.*"):
+            archive.write(path, f"hydrography/{path.name}")
+
+    restrictions = country / "restrictions"
+    restrictions.mkdir()
+    protected = gpd.GeoDataFrame(
+        geometry=[box(400_005, y + 5, 400_010, y + 10)], crs="EPSG:25831",
+    )
+    protected.to_crs("EPSG:4326").to_parquet(restrictions / "enp.parquet")
+
+    rebuild_collections(country, only="rivers", in_place=True)
+    rebuild_collections(country, only="rivers", in_place=True)
+    with sqlite3.connect(snapshot) as db:
+        rows = db.execute(
+            "SELECT zone FROM collection_zone WHERE kind = 'rivers' ORDER BY position"
+        ).fetchall()
+        counts = db.execute(
+            "SELECT kind, COUNT(*) FROM collection_zone GROUP BY kind ORDER BY kind"
+        ).fetchall()
+
+        final_id, = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
+        assert final_id != initial_id
+        assert db.execute(
+            "SELECT * FROM collection_zone WHERE kind = 'exposure'"
+        ).fetchall() == exposure_rows
+
+    assert snapshot.stat().st_ino == inode
+    assert counts == [("exposure", 3), ("rivers", 2)]
+    properties = [json.loads(zone)["properties"] for zone, in rows]
+    assert [item["height_max"] for item in properties] == [70, 90]
+    assert [item["river_distance_m"] for item in properties] == [0, 100]
+    assert [(item["intersects_river"], item["river_name"]) for item in properties] == [
+        (True, "Riu Segre"), (False, None),
+    ]
+    assert [item["restriction_layers"] for item in properties] == [["enp"], []]
+
+    with TestClient(create_app(tmp_path)) as client:
+        exposure = client.get("/collections/exposure/catalonia")
+        assert exposure.json()["image"]["image_url"] == "photo"
+        path = "/collections/rivers/catalonia"
+        response = client.get(path)
+        assert response.status_code == 200
+        assert [item["position"] for item in response.json()["zones"]] == [1, 2]
+
+        response = client.get(
+            path, params={"exclude_in_restriction": "enp", "limit": 1},
+        )
+        assert response.status_code == 200
+        filtered = response.json()
+        assert [item["position"] for item in filtered["zones"]] == [2]
+        assert filtered["next_cursor"] is None

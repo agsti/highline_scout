@@ -144,6 +144,7 @@ class CollectionStore:
 
     def page(
         self, kind: str, region: str, cursor: str | None, limit: int,
+        excluded_layers: list[str],
     ) -> dict[str, Any] | None:
         row = self.db.execute(
             "SELECT * FROM collection WHERE kind = ? AND region = ?", (kind, region),
@@ -153,8 +154,15 @@ class CollectionStore:
         after = self._position(cursor)
         rows = self.db.execute("""
             SELECT position, zone_id, zone FROM collection_zone
-            WHERE kind = ? AND region = ? AND position > ? ORDER BY position LIMIT ?
-        """, (kind, region, after, limit + 1)).fetchall()
+            WHERE kind = ? AND region = ? AND position > ?
+            AND (NOT ? OR NOT EXISTS (
+                SELECT 1
+                FROM json_each(zone, '$.properties.restriction_layers') AS layer
+                JOIN json_each(?) AS excluded ON excluded.value = layer.value
+            ))
+            ORDER BY position LIMIT ?
+        """, (kind, region, after, bool(excluded_layers), json.dumps(excluded_layers),
+              limit + 1)).fetchall()
         page = rows[:limit]
         extra = self._zone_enrichment(page)
         cover = self._collection_cover(kind, region)
@@ -193,8 +201,10 @@ class CollectionStore:
 
 def _summary(row: sqlite3.Row, cover: dict[str, Any] | None) -> dict[str, Any]:
     image = cover if cover and cover["image_url"] else {"image_url": row["image_url"]}
+    names = json.loads(row["names"]) if "names" in row.keys() else {}
     return {
-        "kind": row["kind"], "region": row["region"], "name": row["name"],
+        "kind": row["kind"], "region": row["region"],
+        "name": names.get("en", row["name"]), "names": names,
         "center": [row["center_lon"], row["center_lat"]],
         "image": image if image["image_url"] else None,
     }

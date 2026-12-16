@@ -45,7 +45,8 @@ SOURCE_GLOBS: dict[str, tuple[str, ...]] = {
 # Sources concatenated into the regulatory protected-areas layer.
 EP_SOURCES = ("pn", "rnn", "rnr", "apb")
 PN_CORE_ZONE = "Cœur"
-_PAGE_SIZE = 1000
+# WFS serializes full-resolution polygons, so large pages can time out.
+_PAGE_SIZE = 100
 SPECS = {
     "fr_zps": shared.LayerBuildSpec("fr_zps", "zps", "nom_site",
                                     lambda props: True),
@@ -86,6 +87,8 @@ def _load_source(source_key: str,
                 # Only the park core is strictly regulated; the aire
                 # d'adhésion is a voluntary-membership belt around it.
                 source = source[source["zone"] == PN_CORE_ZONE]
+            source = source.set_geometry(source.geometry.make_valid(
+                method="structure", keep_collapsed=False))
             frames.append(source[["nom_site", "geometry"]])
         return gpd.GeoDataFrame(pd.concat(frames, ignore_index=True),
                                 crs="EPSG:4326")

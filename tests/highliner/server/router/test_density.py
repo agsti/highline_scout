@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from highliner.core import tiles
@@ -137,7 +138,9 @@ def test_density_returns_length_bounds_from_the_filtered_histogram(
     assert properties["length_max"] == 100.0
 
 
-def test_density_excludes_each_selected_layer_bit(tmp_path: Path) -> None:
+@pytest.mark.parametrize("exclude_layers", ["zepa,enp", "zepa,enp,us_protected"])
+def test_density_excludes_each_selected_layer_bit(
+        tmp_path: Path, exclude_layers: str) -> None:
     _write_density(tmp_path, "catalonia", 12,
                    hist=[(10, 3, 1, 2), (10, 3, 4, 3), (10, 3, 0, 5)])
     client = TestClient(create_app(data_dir=tmp_path))
@@ -145,7 +148,7 @@ def test_density_excludes_each_selected_layer_bit(tmp_path: Path) -> None:
     response = client.get("/density", params={
         "region": "catalonia", "z": 12, "bbox_lonlat": "1.7,41.5,2.0,41.7",
         "min_len": 100, "max_len": 200, "min_exposure": 30,
-        "exclude_layers": "zepa,enp",
+        "exclude_layers": exclude_layers,
     })
 
     assert response.json()["features"][0]["properties"]["n_pairs"] == 5

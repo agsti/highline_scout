@@ -105,7 +105,10 @@ class DensityCells:
 def read_density(path: str | Path) -> DensityCells:
     """Read one zoom layer into arrays without using the process cache."""
     with np.load(path) as data:
-        return DensityCells(**{name: data[name] for name in _ARRAY_NAMES})
+        arrays = {name: data[name] for name in _ARRAY_NAMES}
+    # Older pyramids stored int16 masks. Widen them once so newer layer bits fit.
+    arrays["hm"] = arrays["hm"].astype(np.int32, copy=False)
+    return DensityCells(**arrays)
 
 
 @lru_cache(maxsize=config.DENSITY_CACHE_MAXSIZE)

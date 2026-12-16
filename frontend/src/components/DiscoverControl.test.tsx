@@ -102,6 +102,7 @@ it("keeps the localized collection and its loaded pages open after selecting a z
   expect(await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" })).toBeVisible();
   expect(screen.getByRole("button", { name: "Montserrat, Mostrar en el mapa" }))
     .toHaveAccessibleDescription(/Coincide con zonas protegidas/);
+  expect(screen.getByText("Zonas ordenadas por distancia al curso de agua.")).toBeVisible();
   expect(screen.getByText("Cruza el curso de agua Riu Segre")).toBeVisible();
   expect(screen.getByText("Fuente: MITECO")).toBeVisible();
   expect(onSelect).not.toHaveBeenCalled();

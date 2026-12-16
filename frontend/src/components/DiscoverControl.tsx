@@ -164,7 +164,8 @@ export function DiscoverControl({
           {collection ? collection.names?.[lang] ?? collection.name : t("discover")}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {t(collection ? "collectionDescription" : "discoverDescription")}
+          {t(collection?.kind === "rivers" ? "collectionRiverDescription"
+            : collection ? "collectionDescription" : "discoverDescription")}
         </p>
       </header>
       {collection ? (

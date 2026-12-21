@@ -45,8 +45,8 @@ def _project(polygon: Polygon, source: str, target: str) -> Polygon:
     return transform(_transformer(source, target).transform, polygon)
 
 
-def _rank(zones: list[RankedZone]) -> Iterator[RankedZone]:
-    ordered = sorted(zones, key=lambda zone: (-zone.zone.height_max, zone.zone_id))
+def spaced_zones(ordered: list[RankedZone]) -> Iterator[RankedZone]:
+    """Keep the first eligible zone in each 1 km neighborhood."""
     tree = STRtree([zone.zone.polygon for zone in ordered])
     selected: set[int] = set()
     for index, zone in enumerate(ordered):
@@ -122,5 +122,6 @@ def build_exposure(region: Path) -> Collection:
     grid = chunked_store.read_grid(region)
     zones = build_zones(region_pairs(region, grid))
     ranked = [identify_zone(zone, grid.crs) for zone in zones]
-    members = collection_members(region, grid, list(_rank(ranked)))
+    ranked.sort(key=lambda zone: (-zone.zone.height_max, zone.zone_id))
+    members = collection_members(region, grid, list(spaced_zones(ranked)))
     return regional_collection(region, grid, members, exposure_names(region))

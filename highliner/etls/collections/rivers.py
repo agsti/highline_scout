@@ -1,19 +1,24 @@
 """Build Spain's river collections from MITECO's Tramos de ríos archive."""
 
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from zipfile import ZipFile
 
 import geopandas as gpd
-from shapely import STRtree, segmentize, total_bounds
-from shapely.geometry import MultiLineString, box
+from shapely import STRtree, force_2d, get_parts, segmentize, total_bounds
+from shapely.geometry import MultiLineString, box, mapping
+from shapely.ops import transform
 
+from highliner.core import config
+from highliner.core.geo import reproject_xy
 from highliner.etls.collections.exposure import (
     RankedZone,
     collection_members,
     identify_zone,
     region_pairs,
     regional_collection,
+    spaced_zones,
 )
 from highliner.etls.collections.models import Collection
 from highliner.etls.collections.names import river_names
@@ -23,6 +28,7 @@ from highliner.server.repositories.chunked_store import read_grid
 from highliner.server.services.zones import group_zone_pairs
 
 MAX_RIVER_DISTANCE_M = 100
+RIVER_OVERLAY_MARGIN_M = 10
 SOURCE_CREDIT = "Fuente: Ministerio para la Transición Ecológica y el Reto Demográfico"
 
 
@@ -30,6 +36,7 @@ SOURCE_CREDIT = "Fuente: Ministerio para la Transición Ecológica y el Reto Dem
 class RiverMatch:
     distance_m: float
     name: str | None
+    index: int
 
 
 def _river_name(value: object) -> str | None:
@@ -85,10 +92,31 @@ def _nearest_river(
     if distances.size and distances[0] <= MAX_RIVER_DISTANCE_M:
         # Multiple segments can intersect the same span. Prefer a named one
         # and resolve ties independently of STRtree traversal order.
-        name = min((name for i in indices if (name := names[i]) is not None),
-                   default=None)
-        return RiverMatch(float(distances[0]), name)
+        i = min(indices, key=lambda i: (names[i] is None, names[i] or "", int(i)))
+        return RiverMatch(float(distances[0]), names[i], int(i))
     return None
+
+
+def _river_features(
+    match: RiverMatch, zone: Zone, crs: str, index: STRtree, names: list[str | None],
+) -> dict[str, object]:
+    footprint = zone.polygon.buffer(RIVER_OVERLAY_MARGIN_M)
+    to_wgs84 = partial(reproject_xy, src_crs=crs, dst_crs=config.WGS84_CRS)
+    features = []
+    for i in sorted(index.query(footprint, predicate="intersects")):
+        if i != match.index and (match.name is None or names[i] != match.name):
+            continue
+        clipped = force_2d(index.geometries[i]).intersection(footprint)
+        for part in get_parts(clipped):
+            if part.geom_type in ("LineString", "MultiLineString") and part.length:
+                features.append({
+                    "type": "Feature",
+                    "geometry": mapping(transform(to_wgs84, part)),
+                    "properties": {
+                        "kind": "river", "name": match.name, "source": SOURCE_CREDIT,
+                    },
+                })
+    return {"type": "FeatureCollection", "features": features}
 
 
 def build_rivers(region: Path) -> Collection | None:
@@ -99,22 +127,30 @@ def build_rivers(region: Path) -> Collection | None:
 
     grid = read_grid(region)
     groups = group_zone_pairs(region_pairs(region, grid))
-    matches: list[tuple[RiverMatch, RankedZone]] = []
-    if groups:
-        rivers, names = _river_index(source, grid.crs, [zone for zone, _ in groups])
-        for zone, pairs in groups:
-            match = _nearest_river(rivers, names, pairs)
-            if match is not None:
-                matches.append((match, identify_zone(zone, grid.crs)))
+    if not groups:
+        return regional_collection(region, grid, (), river_names(region))
 
-    matches.sort(key=lambda item: (
-        item[0].distance_m, -item[1].zone.height_max, item[1].zone_id,
-    ))
-    members = collection_members(region, grid, [zone for _, zone in matches])
-    for member, (match, _) in zip(members, matches, strict=True):
+    rivers, names = _river_index(source, grid.crs, [zone for zone, _ in groups])
+    ranked: list[RankedZone] = []
+    matches: dict[str, RiverMatch] = {}
+    for zone, pairs in groups:
+        match = _nearest_river(rivers, names, pairs)
+        if match is not None:
+            identified = identify_zone(zone, grid.crs)
+            ranked.append(identified)
+            matches[identified.zone_id] = match
+
+    ranked.sort(key=lambda zone: zone.zone_id)
+    selected = list(spaced_zones(ranked))
+    members = collection_members(region, grid, selected)
+    for member, ranked_zone in zip(members, selected, strict=True):
+        match = matches[ranked_zone.zone_id]
         member.feature["properties"].update(
             river_distance_m=match.distance_m, intersects_river=match.distance_m == 0,
             river_name=match.name,
             river_source=SOURCE_CREDIT,
+            related_features=_river_features(
+                match, ranked_zone.zone, grid.crs, rivers, names,
+            ),
         )
     return regional_collection(region, grid, members, river_names(region))

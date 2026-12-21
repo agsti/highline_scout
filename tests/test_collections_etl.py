@@ -6,8 +6,9 @@ from zipfile import ZipFile
 import geopandas as gpd
 import pytest
 from fastapi.testclient import TestClient
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, box, shape
 
+from highliner.core.geo import reproject_xy
 from highliner.etls.chunk.candidates import save_candidates
 from highliner.etls.collections.enrichment import SCHEMA
 from highliner.etls.collections.snapshot import rebuild_collections
@@ -157,7 +158,38 @@ def _seed_exposure_snapshot(
     return snapshot, initial_id, exposure_rows
 
 
-def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
+def _assert_matched_rivers(rows: list[tuple[str, str]]) -> None:
+    zone_ids = [zone_id for zone_id, _ in rows]
+    assert zone_ids == sorted(zone_ids)
+    properties = sorted(
+        (json.loads(zone)["properties"] for _, zone in rows),
+        key=lambda item: item["river_distance_m"],
+    )
+    assert [item["height_max"] for item in properties] == [70, 90]
+    assert [item["river_distance_m"] for item in properties] == [0, 100]
+    assert [item["restriction_layers"] for item in properties] == [["enp"], []]
+    assert [(item["intersects_river"], item["river_name"]) for item in properties] == [
+        (True, "Riu Segre"), (False, None),
+    ]
+    overlays = [item["related_features"] for item in properties]
+    assert all(overlay["type"] == "FeatureCollection" for overlay in overlays)
+    named, continuation = overlays[0]["features"]
+    assert overlays[1]["features"] == []
+    assert named["type"] == "Feature"
+    assert named["properties"]["kind"] == "river"
+    assert named["properties"]["name"] == "Riu Segre"
+    assert continuation["properties"]["name"] == "Riu Segre"
+    assert named["geometry"]["type"] == "LineString"
+    expected = [
+        reproject_xy(x, y, src_crs="EPSG:25831", dst_crs="EPSG:4326")
+        for x, y in ((400_050, 4_609_975), (400_050, 4_610_010))
+    ]
+    assert list(shape(named["geometry"]).coords) == pytest.approx(expected)
+    assert all(0 < lon < 4 and 40 < lat < 43
+               for lon, lat in named["geometry"]["coordinates"])
+
+
+def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
     country = tmp_path / "spain"
     region = country / "catalonia"
     (region / "pairs").mkdir(parents=True)
@@ -168,7 +200,7 @@ def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
     }))
     pairs = [
         Candidate(Anchor(x, y, 500, ()), Anchor(x + 100, y, 500, ()), 100, height, 0)
-        for x, height in ((400_000, 70), (402_000, 90), (404_000, 150))
+        for x, height in ((400_000, 70), (402_000, 90), (402_170, 99), (404_000, 150))
     ]
     save_candidates(pairs, region / "pairs" / "q_0_0.parquet")
 
@@ -180,12 +212,13 @@ def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
         rebuild_collections(country, only="rivers", in_place=True)
 
     lines = [
-        LineString([(400_050, y - 10), (400_050, y + 10)]),
-        LineString([(402_000, y + 100), (402_100, y + 100)]),
+        LineString([(400_050, y - 400), (400_050, y + 10)]),
+        LineString([(402_000, y + 100), (402_270, y + 100)]),
         LineString([(404_000, y + 101), (404_100, y + 101)]),
+        LineString([(400_050, y + 10), (400_050, y + 400)]),
     ]
     gpd.GeoDataFrame(
-        {"Nom_Rio": ["  Riu Segre  ", "SIN NOMBRE", "Distant river"]},
+        {"Nom_Rio": ["  Riu Segre  ", "SIN NOMBRE", "Distant river", "Riu Segre"]},
         geometry=lines, crs="EPSG:25831",
     ).to_file(tmp_path / "rivers.shp")
     source = country / "rivers" / "riospfafs.zip"
@@ -205,7 +238,8 @@ def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
     rebuild_collections(country, only="rivers", in_place=True)
     with sqlite3.connect(snapshot) as db:
         rows = db.execute(
-            "SELECT zone FROM collection_zone WHERE kind = 'rivers' ORDER BY position"
+            "SELECT zone_id, zone FROM collection_zone WHERE kind = 'rivers' "
+            "ORDER BY position"
         ).fetchall()
         counts = db.execute(
             "SELECT kind, COUNT(*) FROM collection_zone GROUP BY kind ORDER BY kind"
@@ -219,13 +253,7 @@ def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
 
     assert snapshot.stat().st_ino == inode
     assert counts == [("exposure", 3), ("rivers", 2)]
-    properties = [json.loads(zone)["properties"] for zone, in rows]
-    assert [item["height_max"] for item in properties] == [70, 90]
-    assert [item["river_distance_m"] for item in properties] == [0, 100]
-    assert [(item["intersects_river"], item["river_name"]) for item in properties] == [
-        (True, "Riu Segre"), (False, None),
-    ]
-    assert [item["restriction_layers"] for item in properties] == [["enp"], []]
+    _assert_matched_rivers(rows)
 
     with TestClient(create_app(tmp_path)) as client:
         exposure = client.get("/collections/exposure/catalonia")
@@ -240,5 +268,8 @@ def test_spain_river_collections_rank_by_span_distance(tmp_path: Path) -> None:
         )
         assert response.status_code == 200
         filtered = response.json()
-        assert [item["position"] for item in filtered["zones"]] == [2]
+        assert [item["position"] for item in filtered["zones"]] == [
+            next(item["position"] for item in response.json()["zones"]
+                 if not item["zone"]["properties"]["restriction_layers"])
+        ]
         assert filtered["next_cursor"] is None

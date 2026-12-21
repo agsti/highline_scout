@@ -110,3 +110,38 @@ def test_exclude_in_restriction_filters_before_pagination(tmp_path: Path) -> Non
         assert [zone["id"] for zone in only_enp["zones"]] == [
             "zone-b", "zone-c", "zone-d",
         ]
+
+
+def test_exposure_caps_total_after_restriction_filtering(tmp_path: Path) -> None:
+    country = tmp_path / "spain"
+    country.mkdir()
+    with sqlite3.connect(country / "collections.sqlite3") as db:
+        db.executescript(_SCHEMA)
+        db.execute("INSERT INTO snapshot VALUES (?)", (_SNAPSHOT_ID,))
+        db.execute(
+            "INSERT INTO collection VALUES ('exposure', 'z', 'Z', 1, 42, NULL, '{}')",
+        )
+        db.executemany(
+            "INSERT INTO collection_zone VALUES ('exposure', 'z', ?, ?, ?)",
+            [
+                (position, f"zone-{position}",
+                 '{"properties":{"restriction_layers":["enp"]}}'
+                 if position <= 20 else '{}')
+                for position in range(1, 131)
+            ],
+        )
+
+    with TestClient(create_app(tmp_path)) as client:
+        path = "/collections/exposure/z"
+        unfiltered = client.get(path, params={"limit": 100}).json()
+        assert [zone["position"] for zone in unfiltered["zones"]] == list(range(1, 101))
+        assert unfiltered["next_cursor"] is None
+
+        params = {"exclude_in_restriction": "enp", "limit": 60}
+        first = client.get(path, params=params).json()
+        assert [zone["position"] for zone in first["zones"]] == list(range(21, 81))
+        second = client.get(
+            path, params={**params, "cursor": first["next_cursor"]},
+        ).json()
+        assert [zone["position"] for zone in second["zones"]] == list(range(81, 121))
+        assert second["next_cursor"] is None

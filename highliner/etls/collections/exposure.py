@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
+from itertools import combinations, islice
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,7 @@ from shapely.geometry import Polygon
 from shapely.ops import transform
 
 from highliner.core import config
+from highliner.core.collections import EXPOSURE_ZONE_LIMIT
 from highliner.core.restrictions import LAYERS
 from highliner.etls.collections.models import Collection, CollectionZone
 from highliner.etls.collections.names import exposure_names
@@ -95,13 +97,35 @@ def identify_zone(zone: Zone, crs: str) -> RankedZone:
 
 
 def collection_members(
-    region: Path, grid: Grid, selected: list[RankedZone],
+    region: Path, grid: Grid, selected: list[RankedZone], *, limit: int | None = None,
 ) -> tuple[CollectionZone, ...]:
     restrictions = _restriction_layers(region.parent, selected)
-    return tuple(
-        CollectionZone(zone.zone_id, _feature(zone, grid.crs, layers))
-        for zone, layers in zip(selected, restrictions, strict=True)
+    indices = (
+        range(len(selected)) if limit is None
+        else _retained_indices(restrictions, limit)
     )
+    return tuple(
+        CollectionZone(
+            selected[index].zone_id,
+            _feature(selected[index], grid.crs, restrictions[index]),
+        )
+        for index in indices
+    )
+
+
+def _retained_indices(restrictions: list[list[str]], limit: int) -> list[int]:
+    """Keep the union of the top results for every supported exclusion set."""
+    layer_ids = sorted({layer for layers in restrictions for layer in layers})
+    overlaps = [set(layers) for layers in restrictions]
+    keep: set[int] = set()
+    for size in range(len(layer_ids) + 1):
+        for excluded in combinations(layer_ids, size):
+            eligible = (
+                index for index, layers in enumerate(overlaps)
+                if layers.isdisjoint(excluded)
+            )
+            keep.update(islice(eligible, limit))
+    return sorted(keep)
 
 
 def regional_collection(
@@ -123,5 +147,7 @@ def build_exposure(region: Path) -> Collection:
     zones = build_zones(region_pairs(region, grid))
     ranked = [identify_zone(zone, grid.crs) for zone in zones]
     ranked.sort(key=lambda zone: (-zone.zone.height_max, zone.zone_id))
-    members = collection_members(region, grid, list(spaced_zones(ranked)))
+    members = collection_members(
+        region, grid, list(spaced_zones(ranked)), limit=EXPOSURE_ZONE_LIMIT,
+    )
     return regional_collection(region, grid, members, exposure_names(region))

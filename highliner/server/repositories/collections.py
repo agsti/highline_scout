@@ -11,7 +11,7 @@ from threading import Lock
 from typing import Any
 
 from highliner.core.collection_map import collection_map
-from highliner.core.collections import COLLECTIONS_DB
+from highliner.core.collections import COLLECTIONS_DB, EXPOSURE_ZONE_LIMIT
 
 
 class CollectionChangedError(Exception):
@@ -153,16 +153,24 @@ class CollectionStore:
         if row is None:
             return None
         after = self._position(cursor)
+        total_limit = EXPOSURE_ZONE_LIMIT if kind == "exposure" else limit + 1
+        start = 0 if kind == "exposure" else after
+        # Select the highest-ranked eligible zones before applying the page cursor.
         rows = self.db.execute("""
-            SELECT position, zone_id, zone FROM collection_zone
-            WHERE kind = ? AND region = ? AND position > ?
-            AND (NOT ? OR NOT EXISTS (
-                SELECT 1
-                FROM json_each(zone, '$.properties.restriction_layers') AS layer
-                JOIN json_each(?) AS excluded ON excluded.value = layer.value
-            ))
+            SELECT position, zone_id, zone FROM (
+                SELECT position, zone_id, zone FROM collection_zone
+                WHERE kind = ? AND region = ? AND position > ?
+                AND (NOT ? OR NOT EXISTS (
+                    SELECT 1
+                    FROM json_each(zone, '$.properties.restriction_layers') AS layer
+                    JOIN json_each(?) AS excluded ON excluded.value = layer.value
+                ))
+                ORDER BY position LIMIT ?
+            )
+            WHERE position > ?
             ORDER BY position LIMIT ?
-        """, (kind, region, after, bool(excluded_layers), json.dumps(excluded_layers),
+        """, (kind, region, start, bool(excluded_layers), json.dumps(excluded_layers),
+              total_limit, after,
               limit + 1)).fetchall()
         page = rows[:limit]
         extra = self._zone_enrichment(page)

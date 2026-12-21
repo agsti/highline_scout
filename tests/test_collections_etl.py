@@ -10,11 +10,43 @@ from shapely.geometry import LineString, box, shape
 
 from highliner.core.geo import reproject_xy
 from highliner.etls.chunk.candidates import save_candidates
+from highliner.etls.collections import exposure
 from highliner.etls.collections.enrichment import SCHEMA
 from highliner.etls.collections.snapshot import rebuild_collections
 from highliner.models.anchor import Anchor
 from highliner.models.candidate import Candidate
 from highliner.server.app import create_app
+
+
+def test_exposure_etl_keeps_backfill_for_each_exclusion_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(exposure, "EXPOSURE_ZONE_LIMIT", 1)
+    region = tmp_path / "spain" / "test"
+    (region / "pairs").mkdir(parents=True)
+    (region / "grid.json").write_text(json.dumps({
+        "bbox": [390000, 4600000, 420000, 4630000],
+        "chunk_m": 10000, "crs": "EPSG:25831",
+    }))
+    save_candidates([
+        Candidate(Anchor(x, 4610000, 500, ()), Anchor(x + 100, 4610000, 500, ()),
+                  100, height, 0)
+        for x, height in zip(range(400000, 410000, 2000), range(100, 50, -10),
+                             strict=True)
+    ], region / "pairs" / "q_0_0.parquet")
+    restrictions = region.parent / "restrictions"
+    restrictions.mkdir()
+    for layer_id, xs in {"enp": [400000, 404000], "zec": [400000, 402000]}.items():
+        layer = gpd.GeoDataFrame(
+            geometry=[box(x, 4609900, x + 10, 4610100) for x in xs], crs="EPSG:25831",
+        )
+        layer.to_crs("EPSG:4326").to_parquet(restrictions / f"{layer_id}.parquet")
+
+    collection = exposure.build_exposure(region)
+
+    assert [zone.feature["properties"]["height_max"] for zone in collection.zones] == [
+        100, 90, 80, 70,
+    ]
 
 
 def test_rebuild_creates_one_exposure_collection_per_region(tmp_path: Path) -> None:

@@ -159,16 +159,13 @@ describe("NavMenu", () => {
 
     await openMenu(user);
 
-    expect(screen.getByText("Restriction areas")).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Restriction areas" })).toHaveTextContent(
-      "Informative",
-    );
+    const toggle = screen.getByRole("switch", { name: "Show highline zones in restricted areas" });
+    expect(toggle).toBeChecked();
 
-    await user.click(screen.getByRole("combobox", { name: "Restriction areas" }));
-    await user.click(screen.getByRole("option", { name: "Exclude" }));
+    await user.click(toggle);
+    expect(toggle).not.toBeChecked();
 
-    expect(screen.getByRole("combobox", { name: "Restriction areas" })).toHaveTextContent(
-      "Exclude",
-    );
+    await user.keyboard(" ");
+    expect(toggle).toBeChecked();
   });
 });

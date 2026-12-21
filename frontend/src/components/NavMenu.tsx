@@ -2,13 +2,7 @@ import { type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Info, Mail, Map, Menu, MessageSquarePlus, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useI18n } from "@/lib/i18n";
 import type { CountryEntry, RestrictionAreaMode } from "@/types/highliner";
 import { CountrySelect } from "./CountrySelect";
@@ -110,25 +104,25 @@ export function NavMenu({
             />
           </div>
           <div className="px-3.5 py-2.5">
-            <label
-              htmlFor="restriction-area-mode"
-              className="text-[11px] font-[650] uppercase tracking-[0.04em] text-muted-foreground"
-            >
+            <span className="text-[11px] font-[650] uppercase tracking-[0.04em] text-muted-foreground">
               {t("restrictionAreas")}
-            </label>
-            <Select value={restrictionAreaMode} onValueChange={onRestrictionAreaModeChange}>
-              <SelectTrigger
-                id="restriction-area-mode"
-                aria-label={t("restrictionAreas")}
-                className="mt-1.5 h-8"
+            </span>
+            <div className="relative flex min-h-11 items-center justify-between gap-3">
+              <label
+                htmlFor="restriction-area-mode"
+                className="cursor-pointer text-[13px] font-semibold text-foreground after:absolute after:inset-0"
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="informative">{t("restrictionAreasInformative")}</SelectItem>
-                <SelectItem value="exclude">{t("restrictionAreasExclude")}</SelectItem>
-              </SelectContent>
-            </Select>
+                {t("showRestrictedZones")}
+              </label>
+              <Switch
+                id="restriction-area-mode"
+                className="relative"
+                checked={restrictionAreaMode === "informative"}
+                onCheckedChange={(checked) =>
+                  onRestrictionAreaModeChange(checked ? "informative" : "exclude")
+                }
+              />
+            </div>
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-hairline px-3.5 py-2.5">

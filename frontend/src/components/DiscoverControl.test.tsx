@@ -34,9 +34,9 @@ it("keeps the localized collection and its loaded pages open after selecting a z
       name: "Spots near rivers in Catalonia",
       names: { es: "Spots cerca de ríos en Cataluña" },
       image: {
-        image_url: "https://upload.wikimedia.org/example.jpg",
-        image_source: "https://commons.wikimedia.org/wiki/File:Example.jpg",
-        image_creator: "Example photographer",
+        image_url: "/mont-rebei.jpg",
+        image_source: "https://commons.wikimedia.org/wiki/File:Congost_de_Mont-Rebei.jpg",
+        image_creator: "Dandradem1977",
         image_license: "CC BY-SA 4.0",
         image_license_url: "https://creativecommons.org/licenses/by-sa/4.0/",
       },
@@ -96,10 +96,10 @@ it("keeps the localized collection and its loaded pages open after selecting a z
 
   expect(fetchCollections).toHaveBeenCalledWith("spain", expect.any(AbortSignal));
   const card = await screen.findByRole("button", { name: "Spots cerca de ríos en Cataluña" });
-  expect(card.querySelector("img")).toHaveAttribute("src", "https://upload.wikimedia.org/example.jpg");
-  expect(screen.getByRole("link", { name: "Foto · Example photographer" })).toHaveAttribute(
+  expect(card.querySelector("img")).toHaveAttribute("src", "/mont-rebei.jpg");
+  expect(screen.getByRole("link", { name: "Foto · Dandradem1977" })).toHaveAttribute(
     "href",
-    "https://commons.wikimedia.org/wiki/File:Example.jpg",
+    "https://commons.wikimedia.org/wiki/File:Congost_de_Mont-Rebei.jpg",
   );
   expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
 

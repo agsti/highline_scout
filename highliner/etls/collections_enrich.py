@@ -15,6 +15,7 @@ from highliner.etls.collections.database import (
 )
 from highliner.etls.collections.enrichment import download_gazetteer
 from highliner.etls.collections.registry import COLLECTION_KINDS
+from highliner.etls.collections.river_covers import enrich_river_covers
 from highliner.etls.services.place_context import Gazetteer
 
 
@@ -33,12 +34,14 @@ def _prepare_matches(db: sqlite3.Connection, gazetteer_path: Path) -> None:
 
 
 def _refresh_enrichment(
-    db: sqlite3.Connection, gazetteer: Gazetteer, photo_limit: int,
+    db: sqlite3.Connection, gazetteer: Gazetteer, photo_limit: int, country: str,
 ) -> None:
     db.execute("DELETE FROM collection_cover")
     for kind, definition in COLLECTION_KINDS.items():
         if definition.enrich is not None:
             definition.enrich(db, gazetteer, kind, photo_limit)
+    if photo_limit:
+        enrich_river_covers(db, photo_limit, country)
     db.execute(
         "DELETE FROM zone_place WHERE zone_id NOT IN (SELECT zone_id FROM active_zone)"
     )
@@ -59,7 +62,7 @@ def enrich_collections(country: Path, gazetteer_path: Path, photo_limit: int) ->
             db.execute("BEGIN IMMEDIATE")
             import_legacy_enrichment(db, country)
             _prepare_matches(db, gazetteer_path)
-            _refresh_enrichment(db, gazetteer, photo_limit)
+            _refresh_enrichment(db, gazetteer, photo_limit, country.name)
     return output
 
 

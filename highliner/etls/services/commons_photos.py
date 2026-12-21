@@ -92,15 +92,22 @@ def _query(session: requests.Session, params: dict[str, str]) -> dict[str, Any]:
 
 
 def find_photo(session: requests.Session, place: Place) -> Photo | None:
+    return _nearby_photo(
+        session, place.name, f"{place.latitude}|{place.longitude}", "1500", "40",
+    )
+
+
+def _nearby_photo(
+    session: requests.Session, name: str, coordinates: str, radius: str, limit: str,
+) -> Photo | None:
     nearby = _query(session, {
         "list": "geosearch", "gsnamespace": "6", "gsprimary": "all",
-        "gscoord": f"{place.latitude}|{place.longitude}", "gsradius": "1500",
-        "gslimit": "40",
+        "gscoord": coordinates, "gsradius": radius, "gslimit": limit,
     })
-    name = f" {_words(place.name)} "
+    phrase = f" {_words(name)} "
     ids = [
         str(page["pageid"]) for page in nearby.get("geosearch", [])
-        if name in f" {_words(page['title'])} "
+        if phrase in f" {_words(page['title'])} "
     ][:5]
     if not ids:
         return None
@@ -111,7 +118,32 @@ def find_photo(session: requests.Session, place: Place) -> Photo | None:
     })
     pages = {str(page["pageid"]): page for page in data.get("pages", [])}
     for page_id in ids:
-        photo = _photo(pages.get(page_id, {}), place.name)
+        photo = _photo(pages.get(page_id, {}), name)
         if photo:
             return photo
     return None
+
+
+def find_river_photo(
+    session: requests.Session, name: str, latitude: float, longitude: float,
+) -> Photo | None:
+    phrase = _words(name)
+    if not phrase:
+        return None
+    try:
+        data = _query(session, {
+            "generator": "search", "gsrnamespace": "6", "gsrlimit": "10",
+            "gsrsearch": f'"{phrase}" nearcoord:30km,{latitude},{longitude}',
+            "prop": "imageinfo", "iiurlwidth": "640", "iiprop": "url|mime|extmetadata",
+            "iiextmetadatafilter": (
+                "Artist|LicenseShortName|LicenseUrl|ImageDescription"
+            ),
+        })
+    except requests.RequestException as exc:
+        if str(exc) != "Commons error: cirrussearch-too-busy-error":
+            raise
+        data = {}
+    for page in sorted(data.get("pages", []), key=lambda page: page.get("index", 0)):
+        if photo := _photo(page, name):
+            return photo
+    return _nearby_photo(session, name, f"{latitude}|{longitude}", "10000", "500")

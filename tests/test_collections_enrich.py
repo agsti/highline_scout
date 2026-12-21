@@ -123,21 +123,32 @@ def _assert_incremental(
     assert calls == [2]
 
 
+@pytest.mark.parametrize("region", ["local", "catalonia"])
 def test_river_enrichment_uses_a_credited_gorge_cover(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, region: str,
 ) -> None:
-    snapshot = tmp_path / "collections.sqlite3"
+    country = tmp_path / "spain"
+    country.mkdir()
+    snapshot = country / "collections.sqlite3"
     with sqlite3.connect(snapshot) as db:
         db.executescript(_SCHEMA)
         db.execute("INSERT INTO snapshot VALUES ('test-snapshot')")
         db.execute(
             "INSERT INTO collection VALUES "
-            "('rivers', 'local', 'Local', 1, 42, NULL, '{}')"
+            "('rivers', ?, 'Local', 1, 42, NULL, '{}')", (region,),
+        )
+        db.execute(
+            "INSERT INTO collection VALUES "
+            "('rivers', 'no-photo', 'No Photo', 1, 42, NULL, '{}')"
+        )
+        db.execute(
+            "INSERT INTO collection_zone VALUES ('rivers', 'no-photo', 1, 'river', ?)",
+            ('{"properties":{"center":[1,42],"river_name":"RIO EBRO"}}',),
         )
         db.executemany(
-            "INSERT INTO collection_zone VALUES ('rivers', 'local', ?, ?, ?)", [
-                (1, "town", '{"properties":{"center":[1,42]}}'),
-                (2, "gorge", '{"properties":{"center":[1.1,42]}}'),
+            "INSERT INTO collection_zone VALUES ('rivers', ?, ?, ?, ?)", [
+                (region, 1, "town", '{"properties":{"center":[1,42]}}'),
+                (region, 2, "gorge", '{"properties":{"center":[1.1,42]}}'),
             ],
         )
     gazetteer = tmp_path / "ES.txt"
@@ -156,15 +167,35 @@ def test_river_enrichment_uses_a_credited_gorge_cover(
     monkeypatch.setattr(
         "highliner.etls.collections.enrichment.time.sleep", lambda _: None,
     )
-    enrich_collections(tmp_path, gazetteer, 2)
-    enrich_collections(tmp_path, gazetteer, 2)
+    river_calls = []
+
+    def find_river_photo(
+        _session: requests.Session, name: str, latitude: float, longitude: float,
+    ) -> Photo:
+        river_calls.append((name, latitude, longitude))
+        return Photo("ebro.jpg", "river source", "river creator", "CC BY", "license")
+
+    monkeypatch.setattr(
+        "highliner.etls.collections.river_covers.find_river_photo", find_river_photo,
+    )
+    enrich_collections(country, gazetteer, 2)
+    enrich_collections(country, gazetteer, 2)
     assert calls == ["Named Gorge"]
+    assert river_calls == [("EBRO", 42, 1)]
     with sqlite3.connect(snapshot) as db:
-        names = db.execute("SELECT name FROM zone_place ORDER BY zone_id").fetchall()
+        names = db.execute(
+            "SELECT name FROM zone_place WHERE zone_id != 'river' ORDER BY zone_id"
+        ).fetchall()
         assert names == [("Named Gorge",), ("Town",)]
+        cover = db.execute(
+            "SELECT image_url, image_creator, image_license FROM collection_cover "
+            "WHERE region = ?", (region,),
+        ).fetchone()
+        assert cover == ("gorge.jpg", "creator", "CC BY")
         assert db.execute(
-            "SELECT image_url, image_creator, image_license FROM collection_cover"
-        ).fetchone() == ("gorge.jpg", "creator", "CC BY")
+            "SELECT image_url, image_creator, image_license FROM collection_cover "
+            "WHERE region = 'no-photo'"
+        ).fetchone() == ("ebro.jpg", "river creator", "CC BY")
 
 
 def test_commons_photo_requires_a_matching_name_and_reuse_credit() -> None:

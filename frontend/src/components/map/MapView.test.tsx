@@ -18,6 +18,8 @@ const leafletMocks = vi.hoisted(() => ({
   invalidateSize: vi.fn(),
   layerGroup: vi.fn(),
   map: vi.fn(),
+  marker: vi.fn(),
+  onMarker: vi.fn(),
   openOn: vi.fn(),
   panTo: vi.fn(),
   polygon: vi.fn(),
@@ -55,6 +57,7 @@ const leafletState = vi.hoisted(() => ({
 
 const apiMocks = vi.hoisted(() => ({
   fetchAnchors: vi.fn(),
+  fetchCollectionMap: vi.fn(),
   fetchDensity: vi.fn(),
   fetchRestrictions: vi.fn(),
   fetchZones: vi.fn(),
@@ -71,6 +74,7 @@ vi.mock("@/lib/api", () => ({
     }
   },
   fetchAnchors: apiMocks.fetchAnchors,
+  fetchCollectionMap: apiMocks.fetchCollectionMap,
   fetchDensity: apiMocks.fetchDensity,
   fetchRestrictions: apiMocks.fetchRestrictions,
   fetchZones: apiMocks.fetchZones,
@@ -113,6 +117,7 @@ vi.mock("leaflet", () => {
   const anchorLayer = {
     addTo: vi.fn().mockReturnThis(),
     clearLayers: leafletMocks.clearLayers,
+    remove: vi.fn(),
   };
 
   const restrictionLayer = {
@@ -138,6 +143,10 @@ vi.mock("leaflet", () => {
       canvas: leafletMocks.canvas,
       circleMarker: leafletMocks.circleMarker,
       map: leafletMocks.map.mockReturnValue(map),
+      marker: leafletMocks.marker.mockReturnValue({ on: leafletMocks.onMarker.mockReturnThis() }),
+      divIcon: vi.fn(),
+      latLng: vi.fn(),
+      latLngBounds: vi.fn(),
       layerGroup: leafletMocks.layerGroup.mockReturnValue(anchorLayer),
       polygon: leafletMocks.polygon,
       popup: leafletMocks.popup.mockReturnValue(popupApi),
@@ -157,6 +166,8 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
     <I18nProvider>
       <MapView
         viewingCollection={props?.viewingCollection}
+        collectionPath={props?.collectionPath}
+        onNavigateCollection={props?.onNavigateCollection}
         onFindMe={props?.onFindMe}
         selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
@@ -235,6 +246,9 @@ describe("MapView", () => {
   beforeEach(() => {
     setMobileViewport(false);
     apiMocks.fetchDensity.mockReset();
+    apiMocks.fetchCollectionMap.mockReset();
+    leafletMocks.marker.mockClear();
+    leafletMocks.onMarker.mockClear();
     apiMocks.fetchAnchors.mockReset().mockResolvedValue({ type: "FeatureCollection", features: [] });
     apiMocks.fetchRestrictions.mockReset().mockResolvedValue({ type: "FeatureCollection", features: [] });
     apiMocks.fetchZones.mockReset();
@@ -301,6 +315,7 @@ describe("MapView", () => {
     leafletMocks.layerGroup.mockReturnValue({
       addTo: vi.fn().mockReturnThis(),
       clearLayers: leafletMocks.clearLayers,
+      remove: vi.fn(),
     });
     leafletMocks.tileLayer.mockReturnValue({ addTo: vi.fn() });
     leafletMocks.domCreate.mockImplementation((tagName: string, _className?: string, container?: HTMLElement) => {
@@ -397,6 +412,37 @@ describe("MapView", () => {
       configurable: true,
       value: originalMatchMedia,
     });
+  });
+
+  it("opens a later collection item from a map point and hides excluded zones", async () => {
+    const onNavigateCollection = vi.fn();
+    const collectionPath = { kind: "exposure", region: "catalonia" };
+    apiMocks.fetchCollectionMap.mockResolvedValue({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [1, 42] },
+          properties: { id: "zone-1", position: 1, restriction_layers: ["enp"] },
+        },
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [2, 43] },
+          properties: { id: "zone-21", position: 21, restriction_layers: [] },
+        },
+      ],
+    });
+    renderMapView({
+      collectionPath, onNavigateCollection, viewingCollection: true,
+      restrictionAreaMode: "exclude", enabledRestrictions: ["enp"],
+    });
+
+    await waitFor(() => expect(leafletMocks.marker).toHaveBeenCalledTimes(1));
+    expect(leafletMocks.marker).toHaveBeenCalledWith([43, 2], expect.any(Object));
+    const [event, click] = leafletMocks.onMarker.mock.lastCall!;
+    expect(event).toBe("click");
+    click();
+    expect(onNavigateCollection).toHaveBeenCalledWith({ ...collectionPath, itemId: "zone-21" });
   });
 
   it("draws the selected footprint and river and keeps Find me available in collection view", async () => {

@@ -66,6 +66,21 @@ def collection(
     return result
 
 
+@router.get("/collections/{kind}/{region}/map")
+def collection_map(
+    request: Request, kind: str, region: str,
+    country: Annotated[str, Query(pattern=_COUNTRY)] = config.DEFAULT_COUNTRY,
+) -> dict[str, Any]:
+    with open_collections(
+        Path(request.app.state.data_dir) / country,
+        request.app.state.collection_connections,
+    ) as store:
+        points = store.map_points(kind, region) if store else None
+    if points is None:
+        raise HTTPException(404, "Collection not found")
+    return points
+
+
 @router.get("/collections/{kind}/{region}/{item_id}")
 def collection_item(
     request: Request, kind: str, region: str, item_id: str,

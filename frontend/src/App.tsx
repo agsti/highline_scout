@@ -362,6 +362,8 @@ export function App() {
             locationView={locationView}
             selectedCollectionZone={selectedCollectionZone}
             viewingCollection={viewingCollection}
+            collectionPath={collectionPath}
+            onNavigateCollection={navigateCollection}
             desktopFilters={(!viewingCollection || showCollectionRestrictionControls) && (
               <FiltersPanel
                 filters={viewingCollection ? undefined : filters}

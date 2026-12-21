@@ -83,12 +83,40 @@ def test_rebuild_creates_one_exposure_collection_per_region(tmp_path: Path) -> N
         assert db.execute(query).fetchall() == rows
         assert db.execute("SELECT snapshot_id FROM snapshot").fetchone() == snapshot_id
 
+    _check_collection_map(snapshot, rows[0][2], first["center"])
+
     original = snapshot.read_bytes()
     (country / "west" / "grid.json").write_text("invalid")
     with pytest.raises(json.JSONDecodeError):
         rebuild_collections(country)
     assert snapshot.read_bytes() == original
 
+
+def _check_collection_map(snapshot: Path, first_id: str, center: list[float]) -> None:
+    country = snapshot.parent
+    with TestClient(create_app(country.parent)) as client:
+        path = "/collections/exposure/east"
+        points = client.get(f"{path}/map").json()
+        assert points["type"] == "FeatureCollection"
+        assert points["features"][0] == {
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": center},
+            "properties": {
+                "id": first_id, "position": 1, "restriction_layers": ["enp"],
+            },
+        }
+        later = points["features"][1]["properties"]["id"]
+        assert client.get(path, params={"limit": 1}).json()["zones"][0]["id"] != later
+        assert client.get(f"{path}/{later}").json()["position"] == 2
+
+        # A database published before this map index existed still serves points.
+        with sqlite3.connect(snapshot) as db:
+            db.execute("DROP TABLE collection_map")
+        assert client.get(f"{path}/map").json() == points
+
+    rebuild_collections(country)
+    with sqlite3.connect(snapshot) as db:
+        assert db.execute("SELECT COUNT(*) FROM collection_map").fetchone() == (3,)
 
 def test_rebuild_imports_and_preserves_legacy_enrichment(tmp_path: Path) -> None:
     region = tmp_path / "empty"

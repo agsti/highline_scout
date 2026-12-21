@@ -122,3 +122,12 @@ export interface CollectionPage extends CollectionSummary {
   zones: CollectionItem[];
   next_cursor: string | null;
 }
+
+
+export type CollectionMapPoint = Feature<PointGeometry, {
+  id: string;
+  position: number;
+  restriction_layers: string[];
+}>;
+
+export type CollectionMapPoints = FeatureCollection<CollectionMapPoint>;

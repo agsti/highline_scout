@@ -7,6 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from highliner.core.collection_map import collection_map
 from highliner.core.collections import COLLECTIONS_DB
 from highliner.etls.collections.database import (
     import_legacy_enrichment,
@@ -32,6 +33,15 @@ CREATE TABLE collection_zone (
 """
 
 
+_MAP_SCHEMA = """
+CREATE TABLE IF NOT EXISTS collection_map (
+    kind TEXT NOT NULL, region TEXT NOT NULL, points TEXT NOT NULL,
+    PRIMARY KEY (kind, region),
+    FOREIGN KEY (kind, region) REFERENCES collection (kind, region)
+) WITHOUT ROWID
+"""
+
+
 def _write_collection(
     db: sqlite3.Connection, kind: str, region: str, collection: Collection,
 ) -> None:
@@ -39,6 +49,13 @@ def _write_collection(
         kind, region, collection.name, collection.center_lon, collection.center_lat,
         collection.image_url,
         json.dumps(collection.names, ensure_ascii=False, sort_keys=True),
+    ))
+    points = collection_map(
+        (position, zone.zone_id, zone.feature)
+        for position, zone in enumerate(collection.zones, 1)
+    )
+    db.execute("INSERT INTO collection_map VALUES (?, ?, ?)", (
+        kind, region, json.dumps(points, separators=(",", ":")),
     ))
     db.executemany("INSERT INTO collection_zone VALUES (?, ?, ?, ?, ?)", (
         (kind, region, position, zone.zone_id,
@@ -65,10 +82,12 @@ def ensure_collection_names(db: sqlite3.Connection) -> None:
 
 def _publish_kind(db: sqlite3.Connection, kind: str) -> None:
     before, = db.execute("SELECT snapshot_id FROM main.snapshot").fetchone()
+    db.execute("DELETE FROM main.collection_map WHERE kind = ?", (kind,))
     db.execute("DELETE FROM main.collection_zone WHERE kind = ?", (kind,))
     db.execute("DELETE FROM main.collection WHERE kind = ?", (kind,))
     db.execute("INSERT INTO main.collection SELECT * FROM pending.collection")
     db.execute("INSERT INTO main.collection_zone SELECT * FROM pending.collection_zone")
+    db.execute("INSERT INTO main.collection_map SELECT * FROM pending.collection_map")
     after = _snapshot_id(db)
     if before == after:
         return
@@ -112,6 +131,7 @@ def _publish(
         with db:
             db.execute("BEGIN IMMEDIATE")
             ensure_collection_names(db)
+            db.execute(_MAP_SCHEMA)
             if kind is None:
                 _publish_all(db)
             else:
@@ -123,12 +143,18 @@ def _publish_all(db: sqlite3.Connection) -> None:
     before = db.execute("SELECT snapshot_id FROM main.snapshot").fetchone()
     after = db.execute("SELECT snapshot_id FROM pending.snapshot").fetchone()
     if before == after:
+        db.execute(
+            "INSERT OR IGNORE INTO main.collection_map "
+            "SELECT * FROM pending.collection_map",
+        )
         return
+    db.execute("DELETE FROM main.collection_map")
     db.execute("DELETE FROM main.collection_zone")
     db.execute("DELETE FROM main.collection")
     db.execute("DELETE FROM main.snapshot")
     db.execute("INSERT INTO main.collection SELECT * FROM pending.collection")
     db.execute("INSERT INTO main.collection_zone SELECT * FROM pending.collection_zone")
+    db.execute("INSERT INTO main.collection_map SELECT * FROM pending.collection_map")
     db.execute("INSERT INTO main.snapshot SELECT * FROM pending.snapshot")
 
 
@@ -150,6 +176,7 @@ def rebuild_collections(
         with closing(sqlite3.connect(pending)) as db, db:
             initialize_enrichment(db)
             db.executescript(_SCHEMA)
+            db.execute(_MAP_SCHEMA)
             for region in regions:
                 for name, definition in kinds.items():
                     collection = definition.build(region)

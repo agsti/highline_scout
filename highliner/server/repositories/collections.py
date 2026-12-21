@@ -10,6 +10,7 @@ from stat import S_ISREG
 from threading import Lock
 from typing import Any
 
+from highliner.core.collection_map import collection_map
 from highliner.core.collections import COLLECTIONS_DB
 
 
@@ -177,6 +178,31 @@ class CollectionStore:
                 if len(rows) > limit else None
             ),
         }
+
+    def map_points(self, kind: str, region: str) -> dict[str, Any] | None:
+        key = (kind, region)
+        if self.db.execute(
+            "SELECT 1 FROM sqlite_master "
+            "WHERE name = 'collection_map' AND type = 'table'"
+        ).fetchone():
+            stored = self.db.execute(
+                "SELECT points FROM collection_map WHERE kind = ? AND region = ?", key,
+            ).fetchone()
+            if stored is not None:
+                points: dict[str, Any] = json.loads(stored["points"])
+                return points
+
+        if self.db.execute(
+            "SELECT 1 FROM collection WHERE kind = ? AND region = ?", key,
+        ).fetchone() is None:
+            return None
+        rows = self.db.execute("""
+            SELECT position, zone_id, zone FROM collection_zone
+            WHERE kind = ? AND region = ? ORDER BY position
+        """, key)
+        return collection_map(
+            (row["position"], row["zone_id"], json.loads(row["zone"])) for row in rows
+        )
 
     def item(self, kind: str, region: str, item_id: str) -> dict[str, Any] | None:
         row = self.db.execute("""

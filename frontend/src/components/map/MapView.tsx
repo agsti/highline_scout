@@ -2,6 +2,7 @@ import L from "leaflet";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { captureMapSettled } from "@/lib/analytics";
+import type { CollectionPath } from "@/lib/mapPath";
 import type { MapViewState } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import type {
@@ -13,6 +14,7 @@ import type {
 import { MapContextMenu, type ContextMenuPoint } from "./MapContextMenu";
 import { PlaceSearch } from "./PlaceSearch";
 import { useAnchorLayer } from "./useAnchorLayer";
+import { useCollectionMap } from "./useCollectionMap";
 import { useLeafletMap } from "./useLeafletMap";
 import { useRestrictionLayer } from "./useRestrictionLayer";
 import { useZoneDensityLayer } from "./useZoneDensityLayer";
@@ -32,6 +34,8 @@ interface MapViewProps {
   locationView?: MapViewState;
   selectedCollectionZone?: CollectionItem["zone"];
   viewingCollection?: boolean;
+  collectionPath?: CollectionPath;
+  onNavigateCollection?: (path: CollectionPath) => void;
   desktopFilters?: ReactNode;
   onFindMe?: () => void;
   locating?: boolean;
@@ -57,6 +61,8 @@ export function MapView({
   locationView,
   selectedCollectionZone,
   viewingCollection = false,
+  collectionPath,
+  onNavigateCollection,
   desktopFilters,
   onFindMe,
   locating,
@@ -134,6 +140,15 @@ export function MapView({
     onViewStateChange,
     onMapSettled,
     onContextMenu: setContextMenuFromLeafletEvent,
+  });
+
+  useCollectionMap({
+    mapRef,
+    mapElement,
+    country,
+    path: collectionPath,
+    exclusion: restrictionAreaMode === "exclude" ? enabledRestrictions.join(",") : "",
+    onNavigate: onNavigateCollection,
   });
 
   useEffect(() => {

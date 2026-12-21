@@ -1,5 +1,5 @@
 import { MapPin, ShieldAlert } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, fetchCollectionItem, fetchCollectionPage } from "@/lib/api";
 import { restrictionText, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,7 @@ export function CollectionItems({
 }: CollectionItemsProps) {
   const { lang, t } = useI18n();
   const restrictionId = useId();
+  const selectedRow = useRef<HTMLButtonElement>(null);
   const [failedPhotos, setFailedPhotos] = useState<ReadonlySet<string>>(() => new Set());
   const [linkedItem, setLinkedItem] = useState<CollectionItem>();
   const [failedItemId, setFailedItemId] = useState<string>();
@@ -92,7 +93,9 @@ export function CollectionItems({
   }, [country, kind, region, itemId, selectedItem]);
 
   useEffect(() => {
-    if (itemId) onSelect(selectedItem);
+    if (!itemId) return;
+    onSelect(selectedItem);
+    selectedRow.current?.scrollIntoView?.({ block: "nearest" });
   }, [itemId, selectedItem, onSelect]);
 
   function load(cursor: string | null) {
@@ -143,6 +146,7 @@ export function CollectionItems({
             <li key={id} className="rounded-xl border border-hairline bg-card shadow-sm">
               <button
                 type="button"
+                ref={itemId === id ? selectedRow : undefined}
                 onClick={() => onNavigate(id)}
                 aria-describedby={descriptions || undefined}
                 aria-current={itemId === id ? "location" : undefined}

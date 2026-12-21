@@ -258,18 +258,19 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
     with TestClient(create_app(tmp_path)) as client:
         exposure = client.get("/collections/exposure/catalonia")
         assert exposure.json()["image"]["image_url"] == "photo"
-        path = "/collections/rivers/catalonia"
-        response = client.get(path)
+        collection_url = "/collections/rivers/catalonia"
+        response = client.get(collection_url)
         assert response.status_code == 200
-        assert [item["position"] for item in response.json()["zones"]] == [1, 2]
+        zones = response.json()["zones"]
+        assert [item["position"] for item in zones] == [1, 2]
 
         response = client.get(
-            path, params={"exclude_in_restriction": "enp", "limit": 1},
+            collection_url, params={"exclude_in_restriction": "enp", "limit": 1},
         )
         assert response.status_code == 200
         filtered = response.json()
         assert [item["position"] for item in filtered["zones"]] == [
-            next(item["position"] for item in response.json()["zones"]
+            next(item["position"] for item in zones
                  if not item["zone"]["properties"]["restriction_layers"])
         ]
         assert filtered["next_cursor"] is None

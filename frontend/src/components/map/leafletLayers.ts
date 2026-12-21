@@ -16,13 +16,14 @@ import type { StringKey } from "@/lib/i18n";
 
 type T = (key: StringKey, params?: Record<string, string | number>) => string;
 
-export function createZoneLayer(t: T): L.GeoJSON {
+export function createZoneLayer(
+  t: T,
+  isHighlighted?: (zone: ZoneFeature) => boolean,
+): L.GeoJSON {
   return L.geoJSON(undefined, {
-    style: () => ({
-      color: ZONE_COLOR,
-      weight: 2,
-      fillOpacity: 0.35,
-    }),
+    style: (feature) => isHighlighted?.(feature as ZoneFeature)
+      ? { color: "#7c2d12", weight: 4, fillColor: "#fbbf24", fillOpacity: 0.45 }
+      : { color: ZONE_COLOR, weight: 2, fillOpacity: 0.35 },
     onEachFeature: (feature, layer) => {
       const zone = feature as ZoneFeature;
       layer.bindPopup(() => {

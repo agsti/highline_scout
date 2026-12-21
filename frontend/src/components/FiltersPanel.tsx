@@ -4,7 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 interface FiltersPanelProps {
-  filters: ReactNode;
+  filters?: ReactNode;
   restrictions: ReactNode;
 }
 
@@ -24,7 +24,7 @@ export function FiltersPanel({ filters, restrictions }: FiltersPanelProps) {
         <div className="flex items-center justify-between border-b border-hairline-soft px-3.5 py-[13px]">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="h-[15px] w-[15px] text-primary-deep" aria-hidden />
-            <span className="text-[13px] font-bold text-primary-deep">{t("filters")}</span>
+            <span className="text-[13px] font-bold text-primary-deep">{t(filters ? "filters" : "restrictions")}</span>
           </div>
           <button
             type="button"
@@ -50,14 +50,14 @@ export function FiltersPanel({ filters, restrictions }: FiltersPanelProps) {
             data-testid="filters-panel-content"
             className={cn(collapsed && "overflow-hidden")}
           >
-            <div className="flex flex-col gap-3.5 p-3.5">
-              {filters}
-            </div>
+            {filters && <div className="flex flex-col gap-3.5 p-3.5">{filters}</div>}
 
-            <div className="relative border-t border-hairline-soft">
-              <div className="px-3.5 pt-[11px] text-[13px] font-bold text-primary-deep">
-                {t("restrictions")}
-              </div>
+            <div className={cn("relative", filters && "border-t border-hairline-soft")}>
+              {filters && (
+                <div className="px-3.5 pt-[11px] text-[13px] font-bold text-primary-deep">
+                  {t("restrictions")}
+                </div>
+              )}
               <div
                 key={collapsed ? "restrictions-collapsed" : "restrictions-expanded"}
                 className="px-3.5 pb-3.5 pt-3"

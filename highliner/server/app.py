@@ -192,7 +192,17 @@ def _mount_frontend(app: FastAPI) -> None:
             )
             return HTMLResponse(shell, headers={"Cache-Control": "no-cache"})
 
-        for path in ("/", "/index.html", "/map/{country}"):
+        collection_routes = (
+            "/map/{country}/collections",
+            "/en/map/{country}/collections",
+            "/ca/mapa/{country}/colleccions",
+            "/es/mapa/{country}/colecciones",
+        )
+        paths = ["/", "/index.html", "/map/{country}"]
+        for route in collection_routes:
+            detail = route + "/{kind}/{region}"
+            paths.extend((detail, detail + "/{item_id}"))
+        for path in paths:
             app.add_api_route(path, map_shell, methods=["GET", "HEAD"],
                               include_in_schema=False)
     if frontend_dir.exists():

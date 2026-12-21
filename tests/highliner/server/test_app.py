@@ -21,7 +21,16 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
     return TestClient(app_module.create_app(data_dir=tmp_path))
 
 
-@pytest.mark.parametrize("path", ["/", "/map/spain"])
+@pytest.mark.parametrize("path", [
+    "/", "/map/spain", "/map/spain/collections/exposure/catalonia",
+    "/map/spain/collections/exposure/catalonia/zone-a",
+    "/ca/mapa/espanya/colleccions/mes-exposats/catalunya",
+    "/ca/mapa/espanya/colleccions/mes-exposats/catalunya/zone-a",
+    "/es/mapa/espana/colecciones/mas-expuestos/cataluna",
+    "/es/mapa/espana/colecciones/mas-expuestos/cataluna/zone-a",
+    "/en/map/spain/collections/most-exposed/catalonia",
+    "/en/map/spain/collections/most-exposed/catalonia/zone-a",
+])
 def test_map_shell_exposes_the_configured_browser_key(
         client: TestClient, monkeypatch: pytest.MonkeyPatch, path: str) -> None:
     monkeypatch.setenv("VITE_GEOAPIFY_API_KEY", ' test"&key ')

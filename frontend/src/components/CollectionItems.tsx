@@ -1,35 +1,60 @@
 import { MapPin, ShieldAlert } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { ApiError, fetchCollectionPage } from "@/lib/api";
+import { ApiError, fetchCollectionItem, fetchCollectionPage } from "@/lib/api";
 import { restrictionText, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
+import { CollectionPhotoCredit } from "./CollectionPhotoCredit";
 import { Button } from "./ui/button";
+
+const lowercaseWaterNameWords = new Set([
+  "a", "al", "as", "d", "da", "das", "de", "del", "dels", "do", "dos",
+  "e", "el", "els", "en", "i", "l", "la", "las", "les", "los", "o", "os", "u", "y",
+]);
+
+function formatWaterName(name: string | null | undefined): string | null {
+  if (!name) return null;
+  if (name !== name.toUpperCase()) return name;
+  return name.toLowerCase().replace(/\p{L}+/gu, (word: string, offset: number) => (
+    offset > 0 && lowercaseWaterNameWords.has(word)
+      ? word
+      : word.charAt(0).toUpperCase() + word.slice(1)
+  ));
+}
 
 interface CollectionItemsProps {
   country: string;
-  collection: CollectionSummary;
+  kind: string;
+  region: string;
+  itemId?: string;
+  onSummary: (summary: CollectionSummary) => void;
+  onNavigate: (itemId: string) => void;
   restrictionLayers?: RestrictionLayerMeta[];
   exclusion: string;
-  onSelect: (center: CollectionSummary["center"]) => void;
+  onSelect: (item: CollectionItem | undefined) => void;
 }
 
 export function CollectionItems({
-  country, collection, onSelect, restrictionLayers, exclusion,
+  country, kind, region, itemId, onSummary, onNavigate, onSelect, restrictionLayers, exclusion,
 }: CollectionItemsProps) {
   const { lang, t } = useI18n();
   const restrictionId = useId();
-  const [selectedId, setSelectedId] = useState<string>();
+  const [failedPhotos, setFailedPhotos] = useState<ReadonlySet<string>>(() => new Set());
+  const [linkedItem, setLinkedItem] = useState<CollectionItem>();
+  const [failedItemId, setFailedItemId] = useState<string>();
   const [items, setItems] = useState<CollectionItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [request, setRequest] = useState<{ cursor: string | null }>({ cursor: null });
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
+  useEffect(() => () => onSelect(undefined), [onSelect]);
+
   useEffect(() => {
     const controller = new AbortController();
-    fetchCollectionPage(country, collection, request.cursor, exclusion, controller.signal).then(
-      ({ zones, next_cursor }) => {
+    fetchCollectionPage(country, { kind, region }, request.cursor, exclusion, controller.signal).then(
+      ({ zones, next_cursor, ...summary }) => {
         if (controller.signal.aborted) return;
+        onSummary(summary);
         setItems((previous) => request.cursor ? [...previous, ...zones] : zones);
         setNextCursor(next_cursor);
         setStatus("ready");
@@ -37,7 +62,6 @@ export function CollectionItems({
       (error: unknown) => {
         if (controller.signal.aborted) return;
         if (request.cursor && error instanceof ApiError && error.status === 409) {
-          setSelectedId(undefined);
           setItems([]);
           setNextCursor(null);
           setRequest({ cursor: null });
@@ -47,32 +71,70 @@ export function CollectionItems({
       },
     );
     return () => controller.abort();
-  }, [country, collection, request, exclusion]);
+  }, [country, kind, region, request, exclusion, onSummary]);
+
+  const listedItem = items.find((item) => item.id === itemId);
+  const externalItem = linkedItem?.id === itemId ? linkedItem : undefined;
+  const selectedItem = listedItem ?? externalItem;
+
+  useEffect(() => {
+    if (!itemId || selectedItem) return;
+    const controller = new AbortController();
+    fetchCollectionItem(country, { kind, region }, itemId, controller.signal).then(
+      (item) => {
+        if (!controller.signal.aborted) setLinkedItem(item);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailedItemId(itemId);
+      },
+    );
+    return () => controller.abort();
+  }, [country, kind, region, itemId, selectedItem]);
+
+  useEffect(() => {
+    if (itemId) onSelect(selectedItem);
+  }, [itemId, selectedItem, onSelect]);
 
   function load(cursor: string | null) {
     setStatus("loading");
     setRequest({ cursor });
   }
 
-  const riverSource = items.find(({ zone }) => zone.properties.river_source)
+  const isRiverCollection = kind === "rivers";
+  const pinnedItem = listedItem ? undefined : externalItem;
+  const visibleItems = pinnedItem ? [pinnedItem, ...items] : items;
+  const riverSource = visibleItems.find(({ zone }) => zone.properties.river_source)
     ?.zone.properties.river_source;
 
   return (
     <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
       <ol className="space-y-2.5">
-        {items.map(({ id, position, enrichment, zone: { properties } }) => {
-          const title = enrichment?.name || t("collectionZone", { position });
+        {visibleItems.map((item, index) => {
+          const { id, enrichment, zone: { properties } } = item;
+          const position = pinnedItem ? index : index + 1;
+          const showRank = !isRiverCollection && position > 0;
+          const photoUrl = enrichment?.image_url;
+          const waterName = isRiverCollection ? formatWaterName(properties.river_name) : null;
+          const zoneName = enrichment?.name;
+          const title = waterName
+            ? (zoneName ? t(
+                properties.intersects_river ? "collectionWaterOver" : "collectionWaterNear",
+                { zone: zoneName, water: waterName },
+              ) : waterName)
+            : zoneName || (showRank
+              ? t("collectionZone", { position })
+              : t("collectionUnnamedZone"));
           const layerLabels = properties.restriction_layers?.map((layerId) =>
             restrictionText(layerId, lang, restrictionLayers?.find((layer) => layer.id === layerId)).label,
           ).join(", ");
-          const riverKey = properties.river_name
+          const riverKey = waterName
             ? (properties.intersects_river ? "collectionRiverCrossing" : "collectionRiverNearby")
             : (properties.intersects_river ? "collectionUnnamedRiverCrossing" : "collectionUnnamedRiverNearby");
           const riverDetails = properties.river_distance_m === undefined ? undefined : t(riverKey, {
-            river: properties.river_name ?? "",
+            river: waterName ?? "",
             distance: Math.ceil(properties.river_distance_m).toLocaleString(lang),
           });
-          const descriptionId = `${restrictionId}-${position}`;
+          const descriptionId = `${restrictionId}-${id}`;
           const riverId = `${descriptionId}-river`;
           const descriptions = [
             riverDetails && riverId, layerLabels && descriptionId,
@@ -81,21 +143,20 @@ export function CollectionItems({
             <li key={id} className="rounded-xl border border-hairline bg-card shadow-sm">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedId(id);
-                  onSelect(properties.center);
-                }}
+                onClick={() => onNavigate(id)}
                 aria-describedby={descriptions || undefined}
-                aria-current={selectedId === id ? "location" : undefined}
+                aria-current={itemId === id ? "location" : undefined}
                 className={cn(
                   "flex min-h-16 w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start hover:bg-accent focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:px-4",
-                  selectedId === id && "bg-accent ring-1 ring-inset ring-primary/40",
+                  itemId === id && "bg-accent ring-1 ring-inset ring-primary/40",
                 )}
                 aria-label={`${title}, ${t("collectionMap")}`}
               >
-                <span aria-hidden="true" className="min-w-9 shrink-0 rounded-md bg-secondary px-1.5 py-1 text-center text-xs font-semibold tabular-nums text-primary-deep">
-                  {position}
-                </span>
+                {showRank && (
+                  <span aria-hidden="true" className="min-w-9 shrink-0 rounded-md bg-secondary px-1.5 py-1 text-center text-xs font-semibold tabular-nums text-primary-deep">
+                    {position}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-primary-deep">{title}</span>
                   <span className="block text-sm text-muted-foreground">
@@ -113,8 +174,19 @@ export function CollectionItems({
                     </span>
                   )}
                 </span>
+                {photoUrl && !failedPhotos.has(photoUrl) && (
+                  <img
+                    src={photoUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => setFailedPhotos((previous) => new Set(previous).add(photoUrl))}
+                    className="h-12 w-16 shrink-0 rounded-md object-cover"
+                  />
+                )}
                 <MapPin aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
               </button>
+              {photoUrl && enrichment && <CollectionPhotoCredit photo={enrichment} />}
             </li>
           );
         })}
@@ -127,7 +199,10 @@ export function CollectionItems({
           <Button variant="outline" onClick={() => load(request.cursor)}>{t("collectionRetry")}</Button>
         </div>
       )}
-      {status === "ready" && !items.length && (
+      {itemId && !selectedItem && failedItemId === itemId && (
+        <p role="alert" className="mt-3 text-sm">{t("collectionItemError")}</p>
+      )}
+      {status === "ready" && !visibleItems.length && (
         <p>{t(exclusion ? "collectionFilteredEmpty" : "collectionEmpty")}</p>
       )}
       {status === "ready" && nextCursor && (

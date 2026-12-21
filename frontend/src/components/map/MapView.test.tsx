@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { RESTRICTION_MIN_ZOOM } from "@/lib/map-style";
+import type { CollectionRelatedFeatures } from "@/types/highliner";
 import { MapView } from "./MapView";
 
 const leafletMocks = vi.hoisted(() => ({
@@ -35,6 +36,7 @@ const leafletMocks = vi.hoisted(() => ({
   domCreate: vi.fn(),
   domOn: vi.fn(),
   removeLayer: vi.fn(),
+  removeCollectionOverlay: vi.fn(),
 }));
 
 const leafletState = vi.hoisted(() => ({
@@ -154,6 +156,9 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
   return render(
     <I18nProvider>
       <MapView
+        viewingCollection={props?.viewingCollection}
+        onFindMe={props?.onFindMe}
+        selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
         maxLen={props?.maxLen ?? 150}
         minExposure={props?.minExposure ?? 30}
@@ -257,6 +262,7 @@ describe("MapView", () => {
     leafletMocks.popup.mockReset();
     leafletMocks.remove.mockReset();
     leafletMocks.removeLayer.mockReset();
+    leafletMocks.removeCollectionOverlay.mockReset();
     leafletMocks.setContent.mockReset().mockReturnThis();
     leafletMocks.setLatLng.mockReset().mockReturnThis();
     leafletMocks.on.mockReset();
@@ -317,7 +323,10 @@ describe("MapView", () => {
       openOn: leafletMocks.openOn,
     });
     let geoJsonCall = 0;
-    leafletMocks.geoJSON.mockImplementation((_: unknown, options?: { onEachFeature?: ((feature: unknown, layer: unknown) => void) | null }) => {
+    leafletMocks.geoJSON.mockImplementation((_: unknown, options?: { pane?: string; onEachFeature?: ((feature: unknown, layer: unknown) => void) | null }) => {
+      if (options?.pane === "markerPane") {
+        return { addTo: vi.fn().mockReturnThis(), remove: leafletMocks.removeCollectionOverlay };
+      }
       geoJsonCall += 1;
       const isRestrictionLayer = geoJsonCall === 3;
       const isZoneLayer = geoJsonCall < 3 ? geoJsonCall === 1 : (geoJsonCall - 4) % 2 === 0;
@@ -388,6 +397,45 @@ describe("MapView", () => {
       configurable: true,
       value: originalMatchMedia,
     });
+  });
+
+  it("draws the selected footprint and river and keeps Find me available in collection view", async () => {
+    const related = {
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: [[1.9, 41.5], [1.91, 41.51]] },
+        properties: { kind: "river" },
+      }],
+    } satisfies CollectionRelatedFeatures;
+    const selected = {
+      type: "Feature",
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[1.9, 41.5], [1.91, 41.5], [1.9, 41.51], [1.9, 41.5]]],
+      },
+      properties: {
+        center: [1.9, 41.5], height_min: 20, height_max: 23.4,
+        length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+        related_features: related,
+      },
+    } satisfies NonNullable<React.ComponentProps<typeof MapView>["selectedCollectionZone"]>;
+    const onFindMe = vi.fn();
+    const view = renderMapView({
+      selectedCollectionZone: selected, viewingCollection: true, showAnchors: false, onFindMe,
+    });
+
+    expect(screen.getByRole("search")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Troba’m" }));
+    expect(onFindMe).toHaveBeenCalledOnce();
+    expect(apiMocks.fetchZones).not.toHaveBeenCalled();
+    for (const feature of [selected, related]) {
+      expect(leafletMocks.geoJSON).toHaveBeenCalledWith(
+        feature, expect.objectContaining({ pane: "markerPane", interactive: false }),
+      );
+    }
+    view.unmount();
+    expect(leafletMocks.removeCollectionOverlay).toHaveBeenCalledTimes(2);
   });
 
   it("reports zone loading failures through the error callback", async () => {

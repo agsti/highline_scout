@@ -1,5 +1,6 @@
 import type {
   AnchorFeatureCollection,
+  CollectionItem,
   CollectionPage,
   CollectionSummary,
   CountriesResponse,
@@ -143,4 +144,14 @@ export function fetchCollectionPage(
   });
   const path = `/collections/${encodeURIComponent(kind)}/${encodeURIComponent(region)}`;
   return fetchJson(`${path}?${params}`, signal);
+}
+
+export function fetchCollectionItem(
+  country: string,
+  { kind, region }: Pick<CollectionSummary, "kind" | "region">,
+  itemId: string,
+  signal?: AbortSignal,
+): Promise<CollectionItem> {
+  const path = [kind, region, itemId].map(encodeURIComponent).join("/");
+  return fetchJson(`/collections/${path}?${query({ country })}`, signal);
 }

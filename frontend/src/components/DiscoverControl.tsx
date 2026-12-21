@@ -1,16 +1,20 @@
 import { ArrowLeft, ArrowRight, Mountain, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "@/lib/i18n";
+import type { CollectionPath } from "@/lib/mapPath";
 import { fetchCollections } from "@/lib/api";
-import type { CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
+import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
 import { CollectionItems } from "./CollectionItems";
+import { CollectionPhotoCredit } from "./CollectionPhotoCredit";
 
 interface DiscoverControlProps {
   country: string;
   onClose: () => void;
+  path?: CollectionPath;
+  onNavigate: (path?: CollectionPath) => void;
   restrictionLayers?: RestrictionLayerMeta[];
   excludedLayers?: string[];
-  onSelect: (center: CollectionSummary["center"]) => void;
+  onSelect: (item: CollectionItem | undefined) => void;
 }
 
 interface CollectionCardProps {
@@ -20,7 +24,6 @@ interface CollectionCardProps {
 }
 
 function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
-  const { t } = useI18n();
   const [failedUrl, setFailedUrl] = useState<string>();
   const cover = image?.image_url && image.image_url !== failedUrl ? image : undefined;
 
@@ -49,20 +52,7 @@ function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
           <ArrowRight aria-hidden="true" className="h-8 w-8 shrink-0 rounded-full border border-white/40 bg-black/25 p-1.5 group-hover:bg-white group-hover:text-primary-deep" />
         </span>
       </button>
-      {cover && (cover.image_source || cover.image_creator || cover.image_license) && (
-        <p className="flex flex-wrap gap-x-1.5 px-3 py-2 text-xs leading-snug text-muted-foreground">
-          {cover.image_source ? (
-            <a href={cover.image_source} className="underline underline-offset-2" target="_blank" rel="noreferrer">
-              {t("discoverPhotoCredit")}{cover.image_creator ? ` · ${cover.image_creator}` : ""}
-            </a>
-          ) : cover.image_creator}
-          {cover.image_license_url && cover.image_license ? (
-            <a href={cover.image_license_url} className="underline underline-offset-2" target="_blank" rel="noreferrer">
-              {cover.image_license}
-            </a>
-          ) : cover.image_license}
-        </p>
-      )}
+      {cover && <CollectionPhotoCredit photo={cover} />}
     </li>
   );
 }
@@ -127,11 +117,18 @@ export function DiscoverTrigger({ open, onToggle }: { open: boolean; onToggle: (
 }
 
 export function DiscoverControl({
-  country, onClose, onSelect, restrictionLayers, excludedLayers = [],
+  country, onClose, onSelect, path, onNavigate, restrictionLayers, excludedLayers = [],
 }: DiscoverControlProps) {
   const { lang, t } = useI18n();
   const [selection, setSelection] = useState<{ country: string; collection: CollectionSummary }>();
-  const collection = selection?.country === country ? selection.collection : undefined;
+  const summary = selection?.country === country ? selection.collection : undefined;
+  const collection = summary?.kind === path?.kind && summary?.region === path?.region
+    ? summary : undefined;
+  const kind = path?.kind;
+  const region = path?.region;
+  const setSummary = useCallback((summary: CollectionSummary) => {
+    setSelection({ country, collection: summary });
+  }, [country]);
   const exclusion = [...excludedLayers].sort().join(",");
 
   return (
@@ -149,11 +146,11 @@ export function DiscoverControl({
         >
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
-        {collection && (
+        {path && (
           <button
             type="button"
             autoFocus
-            onClick={() => setSelection(undefined)}
+            onClick={() => onNavigate()}
             className="mb-1 inline-flex min-h-9 items-center gap-2 rounded-md text-sm font-semibold text-primary-deep underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -161,18 +158,22 @@ export function DiscoverControl({
           </button>
         )}
         <h2 id="discover-sidebar-title" className="text-xl font-bold leading-tight text-primary-deep">
-          {collection ? collection.names?.[lang] ?? collection.name : t("discover")}
+          {collection?.names?.[lang] ?? collection?.name ?? t("discover")}
         </h2>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {t(collection?.kind === "rivers" ? "collectionRiverDescription"
-            : collection ? "collectionDescription" : "discoverDescription")}
+          {t(kind === "rivers" ? "collectionRiverDescription"
+            : path ? "collectionDescription" : "discoverDescription")}
         </p>
       </header>
-      {collection ? (
+      {kind && region ? (
         <CollectionItems
-          key={JSON.stringify([country, collection.kind, collection.region, exclusion])}
+          key={JSON.stringify([country, kind, region, exclusion])}
           country={country}
-          collection={collection}
+          kind={kind}
+          region={region}
+          itemId={path?.itemId}
+          onSummary={setSummary}
+          onNavigate={(itemId) => onNavigate({ kind, region, itemId })}
           restrictionLayers={restrictionLayers}
           exclusion={exclusion}
           onSelect={onSelect}
@@ -181,7 +182,10 @@ export function DiscoverControl({
         <DiscoverCollections
           key={country}
           country={country}
-          onSelect={(nextCollection) => setSelection({ country, collection: nextCollection })}
+          onSelect={(nextCollection) => {
+            setSelection({ country, collection: nextCollection });
+            onNavigate({ kind: nextCollection.kind, region: nextCollection.region });
+          }}
         />
       )}
     </aside>

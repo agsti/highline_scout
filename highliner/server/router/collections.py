@@ -64,3 +64,18 @@ def collection(
     if result is None:
         raise HTTPException(404, "Collection not found")
     return result
+
+
+@router.get("/collections/{kind}/{region}/{item_id}")
+def collection_item(
+    request: Request, kind: str, region: str, item_id: str,
+    country: Annotated[str, Query(pattern=_COUNTRY)] = config.DEFAULT_COUNTRY,
+) -> dict[str, Any]:
+    with open_collections(
+        Path(request.app.state.data_dir) / country,
+        request.app.state.collection_connections,
+    ) as store:
+        item = store.item(kind, region, item_id) if store else None
+    if item is None:
+        raise HTTPException(404, "Collection item not found")
+    return item

@@ -88,12 +88,16 @@ function Harness({
   restrictionAreaMode = "informative",
   enabledRestrictions = noRestrictions,
   restrictionFeatures = { type: "FeatureCollection", features: [] },
+  viewingCollection,
+  selectedCollectionZone,
 }: {
   viewportRevision?: number;
   providedMapRef?: MutableRefObject<L.Map | null>;
   restrictionAreaMode?: RestrictionAreaMode;
   enabledRestrictions?: string[];
   restrictionFeatures?: RestrictionFeatureCollection;
+  viewingCollection?: boolean;
+  selectedCollectionZone?: ZoneFeature;
 }) {
   const { lang, t } = useI18n();
   const fallbackMapRef = useRef<L.Map | null>(map);
@@ -109,6 +113,8 @@ function Harness({
     restrictionAreaMode,
     enabledRestrictions,
     restrictionFeatures,
+    viewingCollection,
+  selectedCollectionZone,
   });
   return <output data-testid="loading">{String(isLoading)}</output>;
 }
@@ -140,6 +146,21 @@ const partlyOverlappingRestriction: RestrictionFeatureCollection = {
 };
 
 describe("useZoneDensityLayer", () => {
+  it("highlights overlapping live zones until the selection is cleared", async () => {
+    mocks.fetchZones.mockResolvedValue(featureCollection([zoneA, zoneB]));
+    const view = render(<I18nProvider><Harness selectedCollectionZone={zoneA} /></I18nProvider>);
+    await waitFor(() => expect(mocks.zoneLayer.addData).toHaveBeenLastCalledWith(
+      featureCollection([zoneA, zoneB]),
+    ));
+
+    const { style } = mocks.geoJSON.mock.calls[0][1];
+    expect(style(zoneA)).toMatchObject({ fillColor: "#fbbf24" });
+    expect(style(zoneB)).not.toHaveProperty("fillColor");
+
+    view.rerender(<I18nProvider><Harness /></I18nProvider>);
+    expect(style(zoneA)).not.toHaveProperty("fillColor");
+  });
+
   beforeEach(() => {
     mocks.fetchDensity.mockReset();
     mocks.fetchZones.mockReset().mockResolvedValue(featureCollection([]));
@@ -154,6 +175,34 @@ describe("useZoneDensityLayer", () => {
     let layerCount = 0;
     mocks.geoJSON.mockImplementation(() => (layerCount++ % 2 === 0 ? mocks.zoneLayer : mocks.densityLayer));
     getZoom.mockReset().mockReturnValue(13);
+  });
+
+  it("clears live layers and ignores pending searches while viewing a collection", async () => {
+    const pending = deferred<ZoneFeatureCollection>();
+    mocks.fetchZones.mockReturnValueOnce(pending.promise);
+    const view = renderHarness();
+    await waitFor(() => expect(fetchZones).toHaveBeenCalledTimes(1));
+    const signal = mocks.fetchZones.mock.calls[0][1] as AbortSignal;
+    mocks.zoneLayer.clearLayers.mockClear();
+    mocks.densityLayer.clearLayers.mockClear();
+
+    view.rerender(<I18nProvider><Harness viewingCollection /></I18nProvider>);
+    expect(signal.aborted).toBe(true);
+    expect(mocks.zoneLayer.clearLayers).toHaveBeenCalled();
+    expect(mocks.densityLayer.clearLayers).toHaveBeenCalled();
+    expect(screen.getByTestId("loading")).toHaveTextContent("false");
+    mocks.zoneLayer.addData.mockClear();
+    await act(async () => pending.resolve(featureCollection([zoneA])));
+    expect(mocks.zoneLayer.addData).not.toHaveBeenCalled();
+
+    getZoom.mockReturnValue(DENSITY_MAX_ZOOM);
+    view.rerender(<I18nProvider><Harness viewingCollection viewportRevision={1} /></I18nProvider>);
+    expect(fetchZones).toHaveBeenCalledTimes(1);
+    expect(fetchDensity).not.toHaveBeenCalled();
+
+    mocks.fetchDensity.mockResolvedValue({ type: "FeatureCollection", features: [] });
+    view.rerender(<I18nProvider><Harness viewportRevision={1} /></I18nProvider>);
+    await waitFor(() => expect(fetchDensity).toHaveBeenCalledTimes(1));
   });
 
   it("loads density at the density zoom and clamps the density tile zoom", async () => {

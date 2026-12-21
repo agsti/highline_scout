@@ -22,12 +22,14 @@ import {
 } from "./lib/countrySelection";
 import type { MapViewState } from "./lib/geo";
 import { useI18n } from "./lib/i18n";
+import { readMapPath, writeMapPath, type CollectionPath } from "./lib/mapPath";
 import { DENSITY_MAX_ZOOM } from "./lib/map-style";
-import type { CountryEntry, RestrictionAreaMode, RestrictionLayerMeta } from "./types/highliner";
+import type { CollectionItem, CountryEntry, RestrictionAreaMode, RestrictionLayerMeta } from "./types/highliner";
 
 const DEFAULT_LENGTH_RANGE: LengthRange = [20, 150];
 const DEFAULT_MIN_EXPOSURE = 30;
 const LOCATION_ZOOM = 13;
+const RIVER_OVERLAY_ZOOM = 16;
 
 function clearLinkedViewport() {
   const url = new URL(window.location.href);
@@ -72,7 +74,7 @@ function newsletterAlreadyPrompted(): boolean {
 }
 
 export function App() {
-  const { t } = useI18n();
+  const { lang, setLang, t } = useI18n();
   const tRef = useRef(t);
   const [error, setError] = useState<{ id: number; message: string } | null>(null);
   const mapRef = useRef<L.Map>();
@@ -85,10 +87,10 @@ export function App() {
   const [countries, setCountries] = useState<CountryEntry[]>([]);
   const [locating, setLocating] = useState(false);
   const [locationView, setLocationView] = useState<MapViewState>();
-  const [linkedCountry] = useState(
-    () => /^\/map\/([a-z0-9_-]+)\/?$/.exec(window.location.pathname)?.[1],
-  );
+  const [initialPath] = useState(() => readMapPath(window.location.pathname));
+  const linkedCountry = initialPath.country;
   const [country, setCountry] = useState(linkedCountry ?? "spain");
+  const [collectionPath, setCollectionPath] = useState(initialPath.collection);
   const manualCountryRef = useRef(false);
   const [enabledRestrictions, setEnabledRestrictions] = useState<string[]>([]);
   const [restrictionAreaMode, setRestrictionAreaMode] = useState<RestrictionAreaMode>(
@@ -104,7 +106,12 @@ export function App() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [densityMode, setDensityMode] = useState(false);
-  const [discoverOpen, setDiscoverOpen] = useState(false);
+  const [discoverOpen, setDiscoverOpen] = useState(Boolean(initialPath.collection));
+  const [selectedCollectionItem, selectCollectionItem] = useState<CollectionItem>();
+  const viewingCollection = collectionPath !== undefined;
+  const showCollectionRestrictionControls = restrictionAreaMode === "informative" && restrictionLayers.length > 0;
+  const selectedCollectionZone = selectedCollectionItem?.id === collectionPath?.itemId
+    ? selectedCollectionItem?.zone : undefined;
 
   function closeNewsletter() {
     setPopupCookie(NEWSLETTER_COOKIE);
@@ -112,10 +119,43 @@ export function App() {
   }
 
   useEffect(() => {
-    const url = new URL(window.location.href);
-    url.pathname = `/map/${encodeURIComponent(country)}`;
-    window.history.replaceState(window.history.state, "", url);
-  }, [country]);
+    writeMapPath(country, collectionPath, lang, true);
+  }, [country, collectionPath, lang]);
+
+  useEffect(() => {
+    function restorePath() {
+      const path = readMapPath(window.location.pathname);
+      manualCountryRef.current = true;
+      if (path.lang) setLang(path.lang);
+      if (path.country && path.country !== country) {
+        setCountry(path.country);
+        setEnabledRestrictions([]);
+        setRestrictionLayers([]);
+      }
+      setLocationView(undefined);
+      if (!path.collection?.itemId) selectCollectionItem(undefined);
+      if (path.collection) setSheetOpen(false);
+      setCollectionPath(path.collection);
+      setDiscoverOpen(Boolean(path.collection));
+    }
+    window.addEventListener("popstate", restorePath);
+    return () => window.removeEventListener("popstate", restorePath);
+  }, [country, setLang]);
+
+  const navigateCollection = useCallback((path?: CollectionPath) => {
+    if (path) {
+      manualCountryRef.current = true;
+      setSheetOpen(false);
+    }
+    if (!path?.itemId) selectCollectionItem(undefined);
+    writeMapPath(country, path, lang);
+    setCollectionPath(path);
+  }, [country, lang]);
+
+  function closeDiscover() {
+    navigateCollection();
+    setDiscoverOpen(false);
+  }
 
   const handleError = useCallback((message: string) => {
     setError((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -148,7 +188,7 @@ export function App() {
         if (catalogController.signal.aborted) return;
         setCountries(available);
         if (manualCountryRef.current) return;
-        if (available.some((entry) => entry.id === linkedCountry)) return;
+        if (initialPath.collection || available.some((entry) => entry.id === linkedCountry)) return;
         const saved = readSavedCountry(available);
         if (saved) {
           setCountry(saved);
@@ -175,17 +215,20 @@ export function App() {
       detectionController?.abort();
       if (detectionTimeout !== undefined) window.clearTimeout(detectionTimeout);
     };
-  }, [handleError, linkedCountry]);
+  }, [handleError, initialPath, linkedCountry]);
 
   const handleCountryChange = useCallback((next: string) => {
     manualCountryRef.current = true;
     clearLinkedViewport();
     setLocationView(undefined);
     saveCountry(next);
+    writeMapPath(next, undefined, lang);
+    setCollectionPath(undefined);
+    selectCollectionItem(undefined);
     setCountry(next);
     setEnabledRestrictions([]);
     setRestrictionLayers([]);
-  }, []);
+  }, [lang]);
 
   function findMe() {
     const geolocation = navigator.geolocation;
@@ -211,6 +254,15 @@ export function App() {
 
   const countryBounds = countries.find((entry) => entry.id === country)?.bounds_lonlat;
 
+  useEffect(() => {
+    if (!selectedCollectionZone || !collectionPath?.itemId) return;
+    const [lng, lat] = selectedCollectionZone.properties.center;
+    const zoom = selectedCollectionZone.properties.related_features?.features.length
+      ? RIVER_OVERLAY_ZOOM
+      : DENSITY_MAX_ZOOM + 1;
+    mapRef.current?.setView([lat, lng], zoom, { animate: false });
+  }, [selectedCollectionZone, collectionPath, countryBounds]);
+
   const handleViewportChange = useCallback((map: L.Map) => {
     mapRef.current = map;
   }, []);
@@ -231,7 +283,14 @@ export function App() {
     });
   }, [draftLengthRange, draftMinExposure]);
 
+  const clearCollectionItem = useCallback(() => {
+    if (collectionPath?.itemId) {
+      navigateCollection({ kind: collectionPath.kind, region: collectionPath.region });
+    }
+  }, [collectionPath, navigateCollection]);
+
   const handleEnabledRestrictionsChange = useCallback((next: string[]) => {
+    if (restrictionAreaMode === "exclude") clearCollectionItem();
     setEnabledRestrictions((previous) => {
       const before = new Set(previous);
       const after = new Set(next);
@@ -243,16 +302,18 @@ export function App() {
       }
       return next;
     });
-  }, []);
+  }, [clearCollectionItem, restrictionAreaMode]);
 
   const handleRestrictionAreaModeChange = useCallback((mode: RestrictionAreaMode) => {
+    if (enabledRestrictions.length) clearCollectionItem();
     setRestrictionAreaMode(mode);
+    if (mode === "exclude") setSheetOpen(false);
     try {
       window.localStorage.setItem("restrictionAreaMode", mode);
     } catch {
       // Ignore unavailable storage.
     }
-  }, []);
+  }, [clearCollectionItem, enabledRestrictions.length]);
 
   const filters = (
     <FilterControls
@@ -299,10 +360,17 @@ export function App() {
             country={country}
             countryBounds={countryBounds}
             locationView={locationView}
-            desktopFilters={<FiltersPanel filters={filters} restrictions={restrictions} />}
+            selectedCollectionZone={selectedCollectionZone}
+            viewingCollection={viewingCollection}
+            desktopFilters={(!viewingCollection || showCollectionRestrictionControls) && (
+              <FiltersPanel
+                filters={viewingCollection ? undefined : filters}
+                restrictions={restrictions}
+              />
+            )}
             onFindMe={findMe}
             locating={locating}
-            showAnchors={showAnchors}
+            showAnchors={!viewingCollection && showAnchors}
             restrictionAreaMode={restrictionAreaMode}
             enabledRestrictions={enabledRestrictions}
             restrictionLayers={restrictionLayers}
@@ -316,19 +384,21 @@ export function App() {
             country={country}
             restrictionLayers={restrictionLayers}
             excludedLayers={restrictionAreaMode === "exclude" ? enabledRestrictions : []}
-            onClose={() => setDiscoverOpen(false)}
-            onSelect={([lng, lat]) => {
-              mapRef.current?.setView([lat, lng], DENSITY_MAX_ZOOM + 1);
-            }}
+            path={collectionPath}
+            onNavigate={navigateCollection}
+            onClose={closeDiscover}
+            onSelect={selectCollectionItem}
           />
         )}
         chrome={
           <MapChrome
+            viewingCollection={viewingCollection}
             summary={summary}
             caveat={t("caveat")}
             legend={legend}
             filters={filters}
             restrictions={restrictions}
+            showCollectionRestrictionControls={showCollectionRestrictionControls}
             errorMessage={error?.message ?? ""}
             errorEventId={error?.id ?? 0}
             densityMode={densityMode}
@@ -336,7 +406,7 @@ export function App() {
             onSheetOpenChange={setSheetOpen}
             onAbout={() => setAboutOpen(true)}
             discoverOpen={discoverOpen}
-            onDiscoverToggle={() => setDiscoverOpen((open) => !open)}
+            onDiscoverToggle={() => setDiscoverOpen(true)}
             countries={countries}
             country={country}
             onCountryChange={handleCountryChange}

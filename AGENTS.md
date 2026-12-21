@@ -343,8 +343,8 @@ Names from enrichment and covers are served only for the matching snapshot.
   returns HTTP 409, and the client restarts at page one.
 - `exclude_in_restriction=enp,zec,zepa` excludes items intersecting any listed
   layer before pagination. Repeated parameters are also accepted. Existing
-  items without overlap metadata remain eligible. The filter preserves
-  original positions, so displayed ranks may have gaps. Changing the layer
+  items without overlap metadata remain eligible. The API preserves
+  original positions. The exposure list displays consecutive filtered ranks. Changing the layer
   set starts a new browse from page one.
 
 **Discover UI.** `frontend/src/components/DiscoverControl.tsx` opens a
@@ -353,9 +353,10 @@ Collection cards use covers with linked photo credits and show a fallback
 illustration when an image is unavailable. Details in `CollectionItems.tsx`
 show ranked zones, peak modeled exposure and localized protected-area labels.
 Load more appends a page. Selecting a zone centers the map and highlights the
-item while leaving the sidebar and loaded pages open. In **Exclude** mode the
-frontend sends the enabled restriction layer IDs. **Informative** mode keeps
-the full list and shows badges on intersecting items.
+item while leaving the sidebar and loaded pages open. The collection view
+pauses free search. Informative mode shows overlap badges and offers layer
+choices in the Restrictions panel. Exclude mode omits zones that intersect an
+enabled layer. Switch modes from the map menu. Returning to the map restores the terrain filters.
 
 **Spain data.** `catalonia` is the configured full region. `catalonia2` and
 `catalunya` are duplicate legacy subsets with identical bounds and candidate

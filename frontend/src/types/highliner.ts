@@ -1,6 +1,8 @@
 import type {
   Feature,
   FeatureCollection,
+  LineStringGeometry,
+  MultiLineStringGeometry,
   MultiPolygonGeometry,
   PointGeometry,
   PolygonGeometry,
@@ -74,12 +76,16 @@ export type RestrictionFeatureCollection = FeatureCollection<RestrictionFeature>
 
 export type RestrictionAreaMode = "informative" | "exclude";
 
-export interface CollectionCover {
-  image_url: string;
+export interface CollectionPhoto {
+  image_url?: string | null;
   image_source?: string | null;
   image_creator?: string | null;
   image_license?: string | null;
   image_license_url?: string | null;
+}
+
+export interface CollectionCover extends CollectionPhoto {
+  image_url: string;
 }
 
 export interface CollectionSummary {
@@ -91,6 +97,12 @@ export interface CollectionSummary {
   center: [longitude: number, latitude: number];
 }
 
+export type CollectionRelatedFeatures = FeatureCollection<Feature<
+  PointGeometry | LineStringGeometry | MultiLineStringGeometry
+    | PolygonGeometry | MultiPolygonGeometry,
+  { kind: string; name?: string | null; source?: string }
+>>;
+
 export interface CollectionItem {
   id: string;
   position: number;
@@ -101,8 +113,9 @@ export interface CollectionItem {
     river_distance_m?: number;
     intersects_river?: boolean;
     river_source?: string;
+    related_features?: CollectionRelatedFeatures;
   }>;
-  enrichment: { name: string | null } | null;
+  enrichment: (CollectionPhoto & { name: string | null }) | null;
 }
 
 export interface CollectionPage extends CollectionSummary {

@@ -169,9 +169,7 @@ class CollectionStore:
         return {
             **_summary(row, dict(cover) if cover else None),
             "zones": [
-                {"id": member["zone_id"], "position": member["position"],
-                 "zone": json.loads(member["zone"]),
-                 "enrichment": extra.get(member["zone_id"])}
+                _item(member, extra)
                 for member in page
             ],
             "next_cursor": (
@@ -179,6 +177,14 @@ class CollectionStore:
                 if len(rows) > limit else None
             ),
         }
+
+    def item(self, kind: str, region: str, item_id: str) -> dict[str, Any] | None:
+        row = self.db.execute("""
+            SELECT position, zone_id, zone FROM collection_zone
+            WHERE kind = ? AND region = ? AND zone_id = ?
+            ORDER BY position LIMIT 1
+        """, (kind, region, item_id)).fetchone()
+        return _item(row, self._zone_enrichment([row])) if row else None
 
     def _collection_cover(self, kind: str, region: str) -> sqlite3.Row | None:
         if not self.has_enrichment:
@@ -197,6 +203,13 @@ class CollectionStore:
         if snapshot_id != self.snapshot_id:
             raise CollectionChangedError
         return int(position)
+
+
+def _item(row: sqlite3.Row, enrichment: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "id": row["zone_id"], "position": row["position"],
+        "zone": json.loads(row["zone"]), "enrichment": enrichment.get(row["zone_id"]),
+    }
 
 
 def _summary(row: sqlite3.Row, cover: dict[str, Any] | None) -> dict[str, Any]:

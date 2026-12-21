@@ -75,7 +75,7 @@ describe("MapContextMenu", () => {
   it("uses clipboard text for the viewport URL and falls back to prompt", async () => {
     Object.defineProperty(window, "location", {
       configurable: true,
-      value: new URL("https://example.com/map/france"),
+      value: new URL("https://example.com/map/france/collections/exposure/alps/zone-21"),
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {

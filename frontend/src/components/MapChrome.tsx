@@ -11,11 +11,13 @@ import type { RestrictionAreaMode } from "@/types/highliner";
 import type { CountryEntry } from "@/types/highliner";
 
 interface MapChromeProps {
+  viewingCollection: boolean;
   summary: string;
   caveat: string;
   legend: ReactNode;
   filters: ReactNode;
   restrictions: ReactNode;
+  showCollectionRestrictionControls: boolean;
   errorMessage: string;
   errorEventId: number;
   densityMode: boolean;
@@ -47,38 +49,45 @@ export function MapChrome(props: MapChromeProps) {
         restrictionAreaMode={props.restrictionAreaMode}
         onRestrictionAreaModeChange={props.onRestrictionAreaModeChange}
       />
-      <DiscoverTrigger open={props.discoverOpen} onToggle={props.onDiscoverToggle} />
+      {!props.discoverOpen && (
+        <DiscoverTrigger open={false} onToggle={props.onDiscoverToggle} />
+      )}
       <CaveatChip />
-      <ZoomHintToast active={props.densityMode} />
+      <ZoomHintToast active={!props.viewingCollection && props.densityMode} />
       <ErrorToast
         message={props.errorMessage}
         eventId={props.errorEventId}
         onDismiss={props.onErrorDismiss}
       />
 
-      {props.densityMode ? (
+      {!props.viewingCollection && props.densityMode && (
         <div className="pointer-events-none absolute bottom-3 left-1/2 z-[1000] hidden -translate-x-1/2 md:block">
           <LineChanceMeter />
         </div>
-      ) : null}
+      )}
 
-      {/* 24px bottom inset + 44px pill + 16px gap puts the chip stack at 84px,
-          and the meter takes that slot when density mode pushes the legend up. */}
-      <div className="pointer-events-none absolute inset-x-3 bottom-6 z-[1000] flex flex-col items-center gap-2 md:hidden">
-        {props.legend}
-        {props.densityMode ? <LineChanceMeter /> : null}
-        <div className="mt-2">
-          <FilterPill summary={props.summary} onClick={() => props.onSheetOpenChange(true)} />
-        </div>
-      </div>
+      {(!props.viewingCollection || props.showCollectionRestrictionControls) && (
+        <>
+          <div className="pointer-events-none absolute inset-x-3 bottom-6 z-[1000] flex flex-col items-center gap-2 md:hidden">
+            {props.legend}
+            {!props.viewingCollection && props.densityMode && <LineChanceMeter />}
+            <div className="mt-2">
+              <FilterPill
+                summary={props.viewingCollection ? undefined : props.summary}
+                onClick={() => props.onSheetOpenChange(true)}
+              />
+            </div>
+          </div>
 
-      <MobileControlSheet
-        filters={props.filters}
-        restrictions={props.restrictions}
-        caveat={props.caveat}
-        open={props.sheetOpen}
-        onOpenChange={props.onSheetOpenChange}
-      />
+          <MobileControlSheet
+            filters={props.viewingCollection ? undefined : props.filters}
+            restrictions={props.restrictions}
+            caveat={props.caveat}
+            open={props.sheetOpen}
+            onOpenChange={props.onSheetOpenChange}
+          />
+        </>
+      )}
     </>
   );
 }

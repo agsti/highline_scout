@@ -2,9 +2,10 @@ import L from "leaflet";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { captureMapSettled } from "@/lib/analytics";
-import { bboxLonLatParam, type MapViewState } from "@/lib/geo";
+import type { MapViewState } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
 import type {
+  CollectionItem,
   RestrictionAreaMode,
   RestrictionFeatureCollection,
   RestrictionLayerMeta,
@@ -29,6 +30,8 @@ interface MapViewProps {
   country?: string;
   countryBounds?: [number, number, number, number];
   locationView?: MapViewState;
+  selectedCollectionZone?: CollectionItem["zone"];
+  viewingCollection?: boolean;
   desktopFilters?: ReactNode;
   onFindMe?: () => void;
   locating?: boolean;
@@ -52,6 +55,8 @@ export function MapView({
   country = "spain",
   countryBounds,
   locationView,
+  selectedCollectionZone,
+  viewingCollection = false,
   desktopFilters,
   onFindMe,
   locating,
@@ -131,6 +136,26 @@ export function MapView({
     onContextMenu: setContextMenuFromLeafletEvent,
   });
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !selectedCollectionZone) return;
+    const footprint = L.geoJSON(selectedCollectionZone, {
+      pane: "markerPane",
+      interactive: false,
+      style: { color: "#7c2d12", weight: 4, fillColor: "#fbbf24", fillOpacity: 0.3 },
+    }).addTo(map);
+    const related = selectedCollectionZone.properties.related_features;
+    const context = related?.features.length ? L.geoJSON(related, {
+      pane: "markerPane",
+      interactive: false,
+      style: { color: "#0369a1", weight: 5, opacity: 0.9 },
+    }).addTo(map) : undefined;
+    return () => {
+      footprint.remove();
+      context?.remove();
+    };
+  }, [mapElement, mapRef, selectedCollectionZone]);
+
   const getSearchCenter = useCallback(() => mapRef.current?.getCenter(), [mapRef]);
 
   function selectPlace(point: [number, number]) {
@@ -162,6 +187,8 @@ export function MapView({
     restrictionAreaMode,
     enabledRestrictions,
     restrictionFeatures,
+    viewingCollection,
+    selectedCollectionZone,
     onMapStatus,
     onError,
     onDensityModeChange,

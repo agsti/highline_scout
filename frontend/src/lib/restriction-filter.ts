@@ -53,7 +53,7 @@ function pointInRing(point: Position, ring: Position[]): boolean {
   return inside;
 }
 
-function polygonsOverlap(first: PolygonGeometry, second: PolygonGeometry): boolean {
+export function polygonsOverlap(first: PolygonGeometry, second: PolygonGeometry): boolean {
   const [firstExterior] = first.coordinates;
   const [secondExterior] = second.coordinates;
 

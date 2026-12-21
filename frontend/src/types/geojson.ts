@@ -5,6 +5,16 @@ export interface PointGeometry {
   coordinates: Position;
 }
 
+export interface LineStringGeometry {
+  type: "LineString";
+  coordinates: Position[];
+}
+
+export interface MultiLineStringGeometry {
+  type: "MultiLineString";
+  coordinates: Position[][];
+}
+
 export interface PolygonGeometry {
   type: "Polygon";
   coordinates: Position[][];

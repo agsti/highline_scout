@@ -6,6 +6,7 @@ import { HowItWorksPage } from "./components/HowItWorksPage";
 import { SeoHead } from "./components/SeoHead";
 import { initAnalytics } from "./lib/analytics";
 import { I18nProvider } from "./lib/i18n";
+import { readMapPath } from "./lib/mapPath";
 import { seoForPath } from "./lib/seo";
 
 void initAnalytics();
@@ -24,7 +25,7 @@ export function PublicApp({ pathname = window.location.pathname }: { pathname?: 
   const methodology = METHODOLOGY_PATHS.has(route);
 
   return (
-    <I18nProvider initialLang={methodology ? page.lang : undefined}>
+    <I18nProvider initialLang={methodology ? page.lang : readMapPath(route).lang}>
       <SeoHead page={page} />
       {methodology ? <HowItWorksPage /> : <App />}
     </I18nProvider>

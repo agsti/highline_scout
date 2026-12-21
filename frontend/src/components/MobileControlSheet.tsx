@@ -3,7 +3,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useI18n } from "@/lib/i18n";
 
 interface MobileControlSheetProps {
-  filters: ReactNode;
+  filters?: ReactNode;
   restrictions: ReactNode;
   caveat: string;
   open: boolean;
@@ -21,7 +21,7 @@ export function MobileControlSheet(props: MobileControlSheetProps) {
         className="max-h-[88dvh] overflow-y-auto rounded-t-2xl"
       >
         <SheetHeader>
-          <SheetTitle>{t("filters")}</SheetTitle>
+          <SheetTitle>{t(props.filters ? "filters" : "restrictions")}</SheetTitle>
         </SheetHeader>
         <div className="mt-4 space-y-5">
           {props.filters}

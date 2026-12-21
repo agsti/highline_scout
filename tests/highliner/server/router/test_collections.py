@@ -62,6 +62,10 @@ def test_collections_list_by_name_and_page_zones_with_matching_enrichment(
     assert [zone["id"] for zone in second["zones"]] == ["zone-b"]
     assert second["zones"][0]["zone"]["properties"]["restriction_layers"] == []
     assert second["next_cursor"] is None
+    assert client.get(f"{path}/zone-a").json() == first["zones"][0]
+    assert client.get(f"{path}/zone-b").json() == second["zones"][0]
+    assert client.get(f"{path}/missing").status_code == 404
+    assert client.get("/collections/exposure/a/zone-a").status_code == 404
     assert client.get("/collections/exposure/a").json()["zones"] == []
     assert client.get("/collections/exposure/missing").status_code == 404
 

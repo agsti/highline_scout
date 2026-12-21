@@ -90,14 +90,19 @@ collections. Existing exposure collections and their current enrichment stay
 available. Add `--in-place` to require an existing SQLite database and update it
 transactionally. Use `--only exposure` to rebuild only exposure collections.
 The river build runs when the archive is present. It keeps zones with at least
-one candidate span within 100 m of a mapped river line and ranks them by that
-distance, then by peak exposure. A span intersecting a river line has distance
+one candidate span within 100 m of a mapped river line. The collection orders
+zones by stable zone ID and keeps selected footprints at least 1 km apart.
+A span intersecting a river line has distance
 zero. Zone properties include `river_distance_m`, `intersects_river`,
 `river_name` (when named by MITECO), and `river_source`. The build uses the
-available river linework as supplied.
+available river linework as supplied. Each newly built river zone includes
+`zone.properties.related_features`, a WGS84 GeoJSON FeatureCollection. Discover
+draws matching river linework clipped to the selected zone footprint plus 10 m.
+Rebuild the river collections to refresh the overlays in an existing snapshot.
 The ETL checks each river zone’s full footprint against Spain’s precomputed
-ENP, ZEC, and ZEPA layers. Discover shows overlaps in Informative mode and
-omits zones that intersect any enabled protected-area layer in Exclude mode.
+ENP, ZEC, and ZEPA layers. In collection view, Informative mode shows overlap
+badges and offers layer choices in the Restrictions panel. Exclude mode omits
+zones that intersect an enabled layer. Switch modes from the map menu.
 Run `just etl-restriction spain` to build or refresh those layers before
 rebuilding collections.
 
@@ -133,6 +138,18 @@ Rebuilding identical collections keeps the same snapshot ID. Enrichment reuses
 zone-to-place matches when the GeoNames dump and zone centers match the cache,
 and discards matches for removed zones. Wikimedia photos are cached by place
 across builds, including unsuccessful searches for seven days.
+
+Discover uses localized country, collection, and region names in collection links:
+
+- Catalan `/ca/mapa/espanya/colleccions/mes-exposats/catalunya`
+- Spanish `/es/mapa/espana/colecciones/mas-expuestos/cataluna`
+- English `/en/map/spain/collections/most-exposed/catalonia`
+
+Selecting a zone appends its stable ID. A link opens in the language selected
+by its path. Switching languages updates the URL in place, keeping the
+collection and zone. Older links starting with `/map/` still open in the
+visitor's active language. A zone link centers the map on that zone, including
+when it is outside the first page or excluded by protected-area filters.
 
 `GET /collections?country=spain` lists collection summaries with localized titles in the `names` object.
 `GET /collections/exposure/<region>?country=spain&limit=20` returns the summary

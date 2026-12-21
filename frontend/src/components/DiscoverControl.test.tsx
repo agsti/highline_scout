@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { fetchCollectionPage, fetchCollections } from "@/lib/api";
+import type { CollectionPath } from "@/lib/mapPath";
 import { I18nProvider } from "@/lib/i18n";
 import type { CollectionItem, CollectionSummary } from "@/types/highliner";
 import { DiscoverControl, DiscoverTrigger } from "./DiscoverControl";
@@ -10,14 +11,15 @@ import { DiscoverControl, DiscoverTrigger } from "./DiscoverControl";
 vi.mock("@/lib/api", () => ({ fetchCollections: vi.fn(), fetchCollectionPage: vi.fn() }));
 
 function DiscoverSidebar({ onSelect, excludedLayers }: {
-  onSelect: (center: CollectionSummary["center"]) => void;
+  onSelect: (item: CollectionItem | undefined) => void;
   excludedLayers?: string[];
 }) {
   const [open, setOpen] = useState(false);
+  const [path, setPath] = useState<CollectionPath>();
   return (
     <>
       <DiscoverTrigger open={open} onToggle={() => setOpen(!open)} />
-      {open && <DiscoverControl country="spain" onClose={() => setOpen(false)} onSelect={onSelect} excludedLayers={excludedLayers} />}
+      {open && <DiscoverControl country="spain" path={excludedLayers && path ? { ...path, itemId: undefined } : path} onNavigate={setPath} onClose={() => setOpen(false)} onSelect={onSelect} excludedLayers={excludedLayers} />}
     </>
   );
 }
@@ -51,11 +53,15 @@ it("keeps the localized collection and its loaded pages open after selecting a z
         center, height_min: 80, height_max: 100,
         length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
         restriction_layers: ["enp"],
-        river_name: "Riu Segre", river_distance_m: 0, intersects_river: true,
+        river_name: "BARRANCO DE GUADAJANA", river_distance_m: 0, intersects_river: true,
         river_source: "Fuente: MITECO",
       },
     },
-    enrichment: { name: "Montserrat" },
+    enrichment: {
+      name: "Montserrat",
+      image_url: "https://upload.wikimedia.org/montserrat.jpg",
+      image_source: "https://commons.wikimedia.org/wiki/File:Montserrat.jpg",
+    },
   };
   vi.mocked(fetchCollectionPage).mockResolvedValueOnce({
     ...collection,
@@ -99,25 +105,31 @@ it("keeps the localized collection and its loaded pages open after selecting a z
 
   await user.click(card);
   expect(screen.getByRole("heading", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
-  expect(await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Montserrat, Mostrar en el mapa" }))
-    .toHaveAccessibleDescription(/Coincide con zonas protegidas/);
-  expect(screen.getByText("Zonas ordenadas por distancia al curso de agua.")).toBeVisible();
-  expect(screen.getByText("Cruza el curso de agua Riu Segre")).toBeVisible();
+  const firstZone = await screen.findByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" });
+  expect(firstZone).toBeVisible();
+  expect(firstZone).toHaveAccessibleDescription(/Coincide con zonas protegidas/);
+  expect(firstZone.querySelector("img")).toHaveAttribute("src", item.enrichment?.image_url);
+  expect(screen.getByRole("link", { name: "Foto" })).toHaveAttribute("href", item.enrichment?.image_source);
+  expect(screen.getByText("Zonas cerca de cursos de agua.")).toBeVisible();
+  expect(screen.getByText("Cruza el curso de agua Barranco de Guadajana")).toBeVisible();
   expect(screen.getByText("Fuente: MITECO")).toBeVisible();
   expect(onSelect).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "Mostrar más zonas" }));
-  const secondZone = await screen.findByRole("button", { name: "Zona 2, Mostrar en el mapa" });
-  expect(fetchCollectionPage).toHaveBeenLastCalledWith("spain", collection, "next-page", "", expect.any(AbortSignal));
-  expect(screen.getByRole("button", { name: "Montserrat, Mostrar en el mapa" })).toBeVisible();
+  const secondZone = await screen.findByRole("button", { name: "Zona, Mostrar en el mapa" });
+  expect(fetchCollectionPage).toHaveBeenLastCalledWith("spain", { kind: collection.kind, region: collection.region }, "next-page", "", expect.any(AbortSignal));
+  expect(screen.getByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" })).toBeVisible();
   expect(secondZone).toHaveAccessibleDescription(
     "A 80 m de un curso de agua sin nombre",
   );
+  expect(secondZone.querySelector("img")).toBeNull();
   await user.click(secondZone);
 
-  expect(onSelect).toHaveBeenCalledWith(center);
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({
+    id: "zone-2",
+    zone: expect.objectContaining({ geometry: item.zone.geometry }),
+  }));
   expect(screen.getByRole("complementary", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Montserrat, Mostrar en el mapa" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" })).toBeVisible();
   expect(secondZone).toHaveAttribute("aria-current", "location");
   expect(secondZone).toHaveFocus();
 
@@ -132,6 +144,50 @@ it("keeps the localized collection and its loaded pages open after selecting a z
     </I18nProvider>,
   );
   expect(await screen.findByText("No hay zonas fuera de las áreas protegidas seleccionadas.")).toBeVisible();
-  expect(fetchCollectionPage).toHaveBeenLastCalledWith("spain", collection, null, "enp,zec", expect.any(AbortSignal));
-  expect(screen.queryByRole("button", { name: "Montserrat, Mostrar en el mapa" })).not.toBeInTheDocument();
+  expect(onSelect).toHaveBeenLastCalledWith(undefined);
+  expect(fetchCollectionPage).toHaveBeenLastCalledWith("spain", { kind: collection.kind, region: collection.region }, null, "enp,zec", expect.any(AbortSignal));
+  expect(screen.queryByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" })).not.toBeInTheDocument();
+});
+
+it("numbers filtered exposure zones consecutively across pages", async () => {
+  const user = userEvent.setup();
+  const collection: CollectionSummary = {
+    kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42],
+  };
+  const zone: CollectionItem["zone"] = {
+    type: "Feature",
+    geometry: { type: "Polygon", coordinates: [] },
+    properties: {
+      center: collection.center, height_min: 80, height_max: 100,
+      length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+    },
+  };
+  vi.mocked(fetchCollections).mockResolvedValue([collection]);
+  vi.mocked(fetchCollectionPage).mockResolvedValueOnce({
+    ...collection,
+    zones: [{ id: "zone-4", position: 4, zone, enrichment: null }],
+    next_cursor: "next-page",
+  }).mockResolvedValueOnce({
+    ...collection,
+    zones: [{ id: "zone-9", position: 9, zone, enrichment: null }],
+    next_cursor: null,
+  });
+
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} excludedLayers={["zec"]} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  const firstZone = await screen.findByRole("button", { name: "Zona 1, Mostrar en el mapa" });
+  expect(firstZone).toHaveTextContent(/^1Zona 1/);
+
+  await user.click(screen.getByRole("button", { name: "Mostrar más zonas" }));
+  const secondZone = await screen.findByRole("button", { name: "Zona 2, Mostrar en el mapa" });
+  expect(secondZone).toHaveTextContent(/^2Zona 2/);
+  expect(firstZone).toHaveTextContent(/^1Zona 1/);
+  expect(fetchCollectionPage).toHaveBeenLastCalledWith(
+    "spain", { kind: "exposure", region: "catalonia" }, "next-page", "zec", expect.any(AbortSignal),
+  );
 });

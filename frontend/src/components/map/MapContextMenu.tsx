@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { readMapPath } from "@/lib/mapPath";
 import { submitRigReport, type RigReportStatus } from "./rigReport";
 
 type T = ReturnType<typeof useI18n>["t"];
@@ -26,7 +27,10 @@ export async function copyViewportLink(
     lng: lng.toFixed(5),
     z: String(zoom),
   });
-  const url = `${window.location.origin}${window.location.pathname}?${params}`;
+  const { pathname, origin } = window.location;
+  const { country, collection } = readMapPath(pathname);
+  const viewportPath = collection ? `/map/${country}` : pathname;
+  const url = `${origin}${viewportPath}?${params}`;
   if (navigator.clipboard?.writeText) {
     await navigator.clipboard.writeText(url);
     return;

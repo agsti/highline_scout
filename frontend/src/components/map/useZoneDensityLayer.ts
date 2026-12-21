@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchDensity, fetchZones } from "@/lib/api";
 import { bboxLonLatParam } from "@/lib/geo";
 import type { useI18n } from "@/lib/i18n";
-import { filterZonesByRestrictions } from "@/lib/restriction-filter";
+import { filterZonesByRestrictions, polygonsOverlap } from "@/lib/restriction-filter";
 import type { Lang } from "@/lib/i18n/strings";
 import {
   DENSITY_MAX_ZOOM,
@@ -16,6 +16,7 @@ import type {
   DensityFeatureCollection,
   RestrictionAreaMode,
   RestrictionFeatureCollection,
+  ZoneFeature,
   ZoneFeatureCollection,
 } from "@/types/highliner";
 import { createDensityLayer, createZoneLayer } from "./leafletLayers";
@@ -40,6 +41,8 @@ export function useZoneDensityLayer(options: {
   restrictionAreaMode: RestrictionAreaMode;
   enabledRestrictions: string[];
   restrictionFeatures: RestrictionFeatureCollection;
+  viewingCollection?: boolean;
+  selectedCollectionZone?: ZoneFeature;
   onMapStatus?: (status: string) => void;
   onError?: (message: string) => void;
   onDensityModeChange?: (dense: boolean) => void;
@@ -56,6 +59,7 @@ export function useZoneDensityLayer(options: {
   const tRef = useRef(options.t);
   const restrictionAreaModeRef = useRef(options.restrictionAreaMode);
   const restrictionFeaturesRef = useRef(options.restrictionFeatures);
+  const selectedZoneRef = useRef(options.selectedCollectionZone);
   const statusRef = useRef<MapStatus>({ kind: "idle" });
   const [isLoading, setIsLoading] = useState(false);
   const [mapReady, setMapReady] = useState(false);
@@ -63,6 +67,7 @@ export function useZoneDensityLayer(options: {
   tRef.current = options.t;
   restrictionAreaModeRef.current = options.restrictionAreaMode;
   restrictionFeaturesRef.current = options.restrictionFeatures;
+  selectedZoneRef.current = options.selectedCollectionZone;
 
   function renderStatus() {
     switch (statusRef.current.kind) {
@@ -119,7 +124,10 @@ export function useZoneDensityLayer(options: {
     if (zoneLayerRef.current) previousMap?.removeLayer(zoneLayerRef.current);
     if (densityLayerRef.current) previousMap?.removeLayer(densityLayerRef.current);
 
-    zoneLayerRef.current = createZoneLayer(options.t).addTo(map);
+    zoneLayerRef.current = createZoneLayer(options.t, (zone) => {
+      const selected = selectedZoneRef.current;
+      return selected !== undefined && polygonsOverlap(zone.geometry, selected.geometry);
+    }).addTo(map);
     densityLayerRef.current = createDensityLayer(
       options.t,
       () => densitySortedRef.current,
@@ -159,13 +167,24 @@ export function useZoneDensityLayer(options: {
 
   useEffect(() => {
     renderZones();
-  }, [options.restrictionAreaMode, options.restrictionFeatures]);
+  }, [options.restrictionAreaMode, options.restrictionFeatures, options.selectedCollectionZone]);
 
   useEffect(() => {
     const map = options.mapRef.current;
     if (!map || !mapReady) return;
-    const activeMap = map;
     const requestId = (requestIdRef.current += 1);
+    if (options.viewingCollection) {
+      zoneLayerRef.current?.clearLayers();
+      densityLayerRef.current?.clearLayers();
+      shownZoneKeysRef.current.clear();
+      shownZoneFeaturesRef.current = [];
+      shownDensityRef.current = null;
+      densitySortedRef.current = [];
+      setIsLoading(false);
+      options.onDensityModeChange?.(false);
+      return;
+    }
+    const activeMap = map;
     const controller = new AbortController();
     const bboxLonLat = bboxLonLatParam(activeMap.getBounds());
 
@@ -252,6 +271,7 @@ export function useZoneDensityLayer(options: {
     options.onMapStatus,
     options.restrictionAreaMode,
     options.viewportRevision,
+    options.viewingCollection,
     mapReady,
   ]);
 

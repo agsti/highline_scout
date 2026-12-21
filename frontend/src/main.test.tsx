@@ -42,6 +42,17 @@ describe("PublicApp", () => {
     );
   });
 
+  it.each([
+    ["ca", "/ca/mapa/espanya/colleccions/mes-exposats/catalunya"],
+    ["es", "/es/mapa/espana/colecciones/mas-expuestos/cataluna/zone-a"],
+    ["en", "/en/map/spain/collections/most-exposed/catalonia/zone-a"],
+  ])("opens a localized map link in %s", (lang, path) => {
+    window.localStorage.setItem("lang", lang === "en" ? "ca" : "en");
+    renderPublicApp(path);
+
+    expect(document.documentElement.lang).toBe(lang);
+  });
+
   it("renders localized methodology metadata without duplicating alternates", () => {
     renderPublicApp("/ca/how-it-works");
 

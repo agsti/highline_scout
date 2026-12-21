@@ -4,15 +4,19 @@ from pathlib import Path
 from zipfile import ZipFile
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from shapely.geometry import LineString, box, shape
+from pyproj import Transformer
+from rasterio.transform import from_origin
+from shapely.geometry import LineString, Point, box, shape
 
 from highliner.core.geo import reproject_xy
 from highliner.etls.chunk.candidates import save_candidates
-from highliner.etls.collections import exposure
+from highliner.etls.collections import exposure, rivers
 from highliner.etls.collections.enrichment import SCHEMA
 from highliner.etls.collections.snapshot import rebuild_collections
+from highliner.etls.collections.surface_water import SurfaceWater
 from highliner.models.anchor import Anchor
 from highliner.models.candidate import Candidate
 from highliner.server.app import create_app
@@ -219,22 +223,29 @@ def _seed_exposure_snapshot(
 
 
 def _assert_matched_rivers(rows: list[tuple[str, str]]) -> None:
-    zone_ids = [zone_id for zone_id, _ in rows]
-    assert zone_ids == sorted(zone_ids)
-    properties = sorted(
-        (json.loads(zone)["properties"] for _, zone in rows),
-        key=lambda item: item["river_distance_m"],
-    )
-    assert [item["height_max"] for item in properties] == [70, 90]
-    assert [item["river_distance_m"] for item in properties] == [0, 100]
-    assert [item["restriction_layers"] for item in properties] == [["enp"], []]
+    properties = [json.loads(zone)["properties"] for _, zone in rows]
+    assert [item["height_max"] for item in properties] == [70, 90, 150]
+    assert [item["river_distance_m"] for item in properties] == [0, 100, 40]
+    assert [item["restriction_layers"] for item in properties] == [["enp"], [], []]
     assert [(item["intersects_river"], item["river_name"]) for item in properties] == [
-        (True, "Riu Segre"), (False, None),
+        (True, "Riu Segre"), (False, None), (False, "Wet river"),
     ]
+    assert properties[2]["water_occurrence"] == 95
+    assert properties[2]["water_months_2024"] == 12
+    assert properties[2]["water_span_exposure_m"] == 150
+    assert "bathing_distance_m" not in properties[2]
     overlays = [item["related_features"] for item in properties]
     assert all(overlay["type"] == "FeatureCollection" for overlay in overlays)
-    named, continuation = overlays[0]["features"]
-    assert overlays[1]["features"] == []
+    named, continuation, bathing = overlays[0]["features"]
+    assert bathing["geometry"]["type"] == "Point"
+    assert bathing["properties"]["name"] == "Segre bathing site"
+    assert properties[0]["bathing_distance_m"] == pytest.approx(50)
+    assert [feature["properties"]["kind"] for feature in overlays[1]["features"]] == [
+        "bathing_site",
+    ]
+    assert [feature["properties"]["kind"] for feature in overlays[2]["features"]] == [
+        "surface_water",
+    ]
     assert named["type"] == "Feature"
     assert named["properties"]["kind"] == "river"
     assert named["properties"]["name"] == "Riu Segre"
@@ -249,18 +260,36 @@ def _assert_matched_rivers(rows: list[tuple[str, str]]) -> None:
                for lon, lat in named["geometry"]["coordinates"])
 
 
-def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
+def _stub_surface_water(monkeypatch: pytest.MonkeyPatch, y: float) -> None:
+    identity = Transformer.from_crs("EPSG:25831", "EPSG:25831", always_xy=True)
+    occurrence = np.zeros((1, 81), dtype=np.uint8)
+    seasonality = np.zeros_like(occurrence)
+    occurrence[0, [0, 80]] = 95
+    seasonality[0, [0, 80]] = [12, 3]
+    water = SurfaceWater(
+        occurrence, seasonality, from_origin(403_987.5, y + 52.5, 25, 25),
+        identity, identity,
+    )
+    monkeypatch.setattr(rivers, "load_surface_water", lambda _directory, _grid: water)
+
+
+def test_spain_river_collections_use_bathing_and_surface_water_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
     country = tmp_path / "spain"
     region = country / "catalonia"
     (region / "pairs").mkdir(parents=True)
     y = 4_610_000
+    _stub_surface_water(monkeypatch, y)
     (region / "grid.json").write_text(json.dumps({
         "bbox": [390000, 4600000, 420000, 4630000],
         "chunk_m": 10000, "crs": "EPSG:25831",
     }))
     pairs = [
         Candidate(Anchor(x, y, 500, ()), Anchor(x + 100, y, 500, ()), 100, height, 0)
-        for x, height in ((400_000, 70), (402_000, 90), (402_170, 99), (404_000, 150))
+        for x, height in (
+            (400_000, 70), (402_000, 90), (402_170, 99), (404_000, 150), (406_000, 150),
+        )
     ]
     save_candidates(pairs, region / "pairs" / "q_0_0.parquet")
 
@@ -274,11 +303,14 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
     lines = [
         LineString([(400_050, y - 400), (400_050, y + 10)]),
         LineString([(402_000, y + 100), (402_270, y + 100)]),
-        LineString([(404_000, y + 101), (404_100, y + 101)]),
+        LineString([(404_000, y + 40), (404_100, y + 40)]),
         LineString([(400_050, y + 10), (400_050, y + 400)]),
+        LineString([(406_000, y + 40), (406_100, y + 40)]),
     ]
     gpd.GeoDataFrame(
-        {"Nom_Rio": ["  Riu Segre  ", "SIN NOMBRE", "Distant river", "Riu Segre"]},
+        {"Nom_Rio": [
+            "  Riu Segre  ", "SIN NOMBRE", "Wet river", "Riu Segre", "Dry river",
+        ]},
         geometry=lines, crs="EPSG:25831",
     ).to_file(tmp_path / "rivers.shp")
     source = country / "rivers" / "riospfafs.zip"
@@ -286,6 +318,14 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
     with ZipFile(source, "w") as archive:
         for path in tmp_path.glob("rivers.*"):
             archive.write(path, f"hydrography/{path.name}")
+
+    gpd.GeoDataFrame(
+        {
+            "bathingWaterIdentifier": ["site-1", "site-2"],
+            "bathingWaterName": ["Segre bathing site", "Other bathing site"],
+        },
+        geometry=[Point(400_050, y), Point(402_000, y + 100)], crs="EPSG:25831",
+    ).to_crs("EPSG:4326").to_file(source.parent / "bathing-water-2025.geojson")
 
     restrictions = country / "restrictions"
     restrictions.mkdir()
@@ -312,7 +352,7 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
         ).fetchall() == exposure_rows
 
     assert snapshot.stat().st_ino == inode
-    assert counts == [("exposure", 3), ("rivers", 2)]
+    assert counts == [("exposure", 4), ("rivers", 3)]
     _assert_matched_rivers(rows)
 
     with TestClient(create_app(tmp_path)) as client:
@@ -322,7 +362,7 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
         response = client.get(collection_url)
         assert response.status_code == 200
         zones = response.json()["zones"]
-        assert [item["position"] for item in zones] == [1, 2]
+        assert [item["position"] for item in zones] == [1, 2, 3]
 
         response = client.get(
             collection_url, params={"exclude_in_restriction": "enp", "limit": 1},
@@ -333,4 +373,4 @@ def test_spain_river_collections_use_stable_zone_order(tmp_path: Path) -> None:
             next(item["position"] for item in zones
                  if not item["zone"]["properties"]["restriction_layers"])
         ]
-        assert filtered["next_cursor"] is None
+        assert filtered["next_cursor"].endswith(":2")

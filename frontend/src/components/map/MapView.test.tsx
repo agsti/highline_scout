@@ -21,6 +21,7 @@ const leafletMocks = vi.hoisted(() => ({
   marker: vi.fn(),
   onMarker: vi.fn(),
   openOn: vi.fn(),
+  openPopup: vi.fn(),
   panTo: vi.fn(),
   polygon: vi.fn(),
   popup: vi.fn(),
@@ -166,6 +167,7 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
     <I18nProvider>
       <MapView
         viewingCollection={props?.viewingCollection}
+        countryBounds={props?.countryBounds}
         collectionPath={props?.collectionPath}
         onNavigateCollection={props?.onNavigateCollection}
         onFindMe={props?.onFindMe}
@@ -340,7 +342,12 @@ describe("MapView", () => {
     let geoJsonCall = 0;
     leafletMocks.geoJSON.mockImplementation((_: unknown, options?: { pane?: string; onEachFeature?: ((feature: unknown, layer: unknown) => void) | null }) => {
       if (options?.pane === "markerPane") {
-        return { addTo: vi.fn().mockReturnThis(), remove: leafletMocks.removeCollectionOverlay };
+        return {
+          addTo: vi.fn().mockReturnThis(),
+          bindPopup: leafletMocks.bindPopup.mockReturnThis(),
+          openPopup: leafletMocks.openPopup,
+          remove: leafletMocks.removeCollectionOverlay,
+        };
       }
       geoJsonCall += 1;
       const isRestrictionLayer = geoJsonCall === 3;
@@ -434,10 +441,12 @@ describe("MapView", () => {
     });
     renderMapView({
       collectionPath, onNavigateCollection, viewingCollection: true,
+      countryBounds: [-10, 35, 5, 44],
       restrictionAreaMode: "exclude", enabledRestrictions: ["enp"],
     });
 
     await waitFor(() => expect(leafletMocks.marker).toHaveBeenCalledTimes(1));
+    expect(leafletMocks.fitBounds).toHaveBeenCalledTimes(1);
     expect(leafletMocks.marker).toHaveBeenCalledWith([43, 2], expect.any(Object));
     const [event, click] = leafletMocks.onMarker.mock.lastCall!;
     expect(event).toBe("click");
@@ -445,7 +454,7 @@ describe("MapView", () => {
     expect(onNavigateCollection).toHaveBeenCalledWith({ ...collectionPath, itemId: "zone-21" });
   });
 
-  it("draws the selected footprint and river and keeps Find me available in collection view", async () => {
+  it("opens details for the selected zone and draws its river overlay", async () => {
     const related = {
       type: "FeatureCollection",
       features: [{
@@ -475,11 +484,14 @@ describe("MapView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Troba’m" }));
     expect(onFindMe).toHaveBeenCalledOnce();
     expect(apiMocks.fetchZones).not.toHaveBeenCalled();
-    for (const feature of [selected, related]) {
-      expect(leafletMocks.geoJSON).toHaveBeenCalledWith(
-        feature, expect.objectContaining({ pane: "markerPane", interactive: false }),
-      );
-    }
+    expect(leafletMocks.geoJSON).toHaveBeenCalledWith(
+      selected, expect.objectContaining({ pane: "markerPane", bubblingMouseEvents: false }),
+    );
+    expect(leafletMocks.geoJSON).toHaveBeenCalledWith(
+      related, expect.objectContaining({ pane: "markerPane", interactive: false }),
+    );
+    expect(leafletMocks.bindPopup).toHaveBeenCalledWith("alçada 20–23.4 m<br>longitud 70–120 m");
+    expect(leafletMocks.openPopup).toHaveBeenCalledWith([41.5, 1.9]);
     view.unmount();
     expect(leafletMocks.removeCollectionOverlay).toHaveBeenCalledTimes(2);
   });

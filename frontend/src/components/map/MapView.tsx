@@ -13,6 +13,7 @@ import type {
 } from "@/types/highliner";
 import { MapContextMenu, type ContextMenuPoint } from "./MapContextMenu";
 import { PlaceSearch } from "./PlaceSearch";
+import { zonePopupHtml } from "./popups";
 import { useAnchorLayer } from "./useAnchorLayer";
 import { useCollectionMap } from "./useCollectionMap";
 import { useLeafletMap } from "./useLeafletMap";
@@ -134,7 +135,7 @@ export function MapView({
     element: mapElement,
     t,
     lang,
-    countryBounds,
+    countryBounds: viewingCollection ? undefined : countryBounds,
     locationView,
     onViewportChange: handleViewportChange,
     onViewStateChange,
@@ -156,9 +157,11 @@ export function MapView({
     if (!map || !selectedCollectionZone) return;
     const footprint = L.geoJSON(selectedCollectionZone, {
       pane: "markerPane",
-      interactive: false,
+      bubblingMouseEvents: false,
       style: { color: "#7c2d12", weight: 4, fillColor: "#fbbf24", fillOpacity: 0.3 },
     }).addTo(map);
+    const [lng, lat] = selectedCollectionZone.properties.center;
+    footprint.bindPopup(zonePopupHtml(selectedCollectionZone.properties, t)).openPopup([lat, lng]);
     const related = selectedCollectionZone.properties.related_features;
     const context = related?.features.length ? L.geoJSON(related, {
       pane: "markerPane",
@@ -169,7 +172,7 @@ export function MapView({
       footprint.remove();
       context?.remove();
     };
-  }, [mapElement, mapRef, selectedCollectionZone]);
+  }, [mapElement, mapRef, selectedCollectionZone, t]);
 
   const getSearchCenter = useCallback(() => mapRef.current?.getCenter(), [mapRef]);
 

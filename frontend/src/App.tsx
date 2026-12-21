@@ -257,6 +257,16 @@ export function App() {
   useEffect(() => {
     if (!selectedCollectionZone || !collectionPath?.itemId) return;
     const [lng, lat] = selectedCollectionZone.properties.center;
+    const related = selectedCollectionZone.properties.related_features?.features;
+    const water = related?.find(({ properties }) => properties.kind === "bathing_site")
+      ?? related?.find(({ properties }) => properties.kind === "surface_water");
+    if (water?.geometry.type === "Point") {
+      const [waterLng, waterLat] = water.geometry.coordinates;
+      mapRef.current?.fitBounds([[lat, lng], [waterLat, waterLng]], {
+        padding: [40, 40], maxZoom: RIVER_OVERLAY_ZOOM, animate: false,
+      });
+      return;
+    }
     const zoom = selectedCollectionZone.properties.related_features?.features.length
       ? RIVER_OVERLAY_ZOOM
       : DENSITY_MAX_ZOOM + 1;

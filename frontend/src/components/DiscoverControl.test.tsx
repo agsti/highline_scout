@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { fetchCollectionPage, fetchCollections } from "@/lib/api";
 import type { CollectionPath } from "@/lib/mapPath";
 import { I18nProvider } from "@/lib/i18n";
@@ -9,6 +9,8 @@ import type { CollectionItem, CollectionSummary } from "@/types/highliner";
 import { DiscoverControl, DiscoverTrigger } from "./DiscoverControl";
 
 vi.mock("@/lib/api", () => ({ fetchCollections: vi.fn(), fetchCollectionPage: vi.fn() }));
+
+beforeEach(() => vi.clearAllMocks());
 
 function DiscoverSidebar({ onSelect, excludedLayers }: {
   onSelect: (item: CollectionItem | undefined) => void;
@@ -23,6 +25,39 @@ function DiscoverSidebar({ onSelect, excludedLayers }: {
     </>
   );
 }
+
+it("filters localized collection titles and restores the list when search is cleared", async () => {
+  const user = userEvent.setup();
+  vi.mocked(fetchCollections).mockResolvedValue([
+    {
+      kind: "rivers", region: "catalonia", center: [1.5, 42],
+      name: "Spots near rivers in Catalonia",
+      names: { es: "Spots cerca de ríos en Cataluña" },
+    },
+    {
+      kind: "exposure", region: "aragon", center: [-1, 42],
+      name: "The most exposed spots in Aragon",
+    },
+  ]);
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  const search = await screen.findByRole("searchbox", { name: "Buscar colecciones" });
+  const otherTitle = "The most exposed spots in Aragon";
+  expect(screen.getByRole("button", { name: otherTitle })).toBeVisible();
+
+  await user.type(search, "CATALUNA rios");
+  expect(screen.getByRole("button", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: otherTitle })).not.toBeInTheDocument();
+
+  await user.type(search, "xyz");
+  expect(screen.getByRole("status")).toHaveTextContent("No se han encontrado colecciones.");
+  await user.clear(search);
+  expect(screen.getByRole("button", { name: otherTitle })).toBeVisible();
+});
 
 it("keeps the localized collection and its loaded pages open after selecting a zone", async () => {
   const user = userEvent.setup();
@@ -55,6 +90,16 @@ it("keeps the localized collection and its loaded pages open after selecting a z
         restriction_layers: ["enp"],
         river_name: "BARRANCO DE GUADAJANA", river_distance_m: 0, intersects_river: true,
         river_source: "Fuente: MITECO",
+        bathing_site_name: "Camarasa",
+        bathing_distance_m: 70.5,
+        related_features: {
+          type: "FeatureCollection",
+          features: [{
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [1.5, 42] },
+            properties: { kind: "bathing_site", source: "https://example.com/bathing" },
+          }],
+        },
       },
     },
     enrichment: {
@@ -79,6 +124,17 @@ it("keeps the localized collection and its loaded pages open after selecting a z
         properties: {
           ...item.zone.properties, restriction_layers: [],
           river_name: null, intersects_river: false, river_distance_m: 80,
+          bathing_distance_m: undefined,
+          water_occurrence: 92, water_months_2024: 11, surface_water_distance_m: 140,
+          water_span_exposure_m: 17, water_anchor_height_difference_m: 2,
+          related_features: {
+            type: "FeatureCollection",
+            features: [{
+              type: "Feature",
+              geometry: { type: "Point", coordinates: [1.5, 42] },
+              properties: { kind: "surface_water", source: "https://example.com/surface-water" },
+            }],
+          },
         },
       },
     }],
@@ -96,21 +152,26 @@ it("keeps the localized collection and its loaded pages open after selecting a z
 
   expect(fetchCollections).toHaveBeenCalledWith("spain", expect.any(AbortSignal));
   const card = await screen.findByRole("button", { name: "Spots cerca de ríos en Cataluña" });
-  expect(card.querySelector("img")).toHaveAttribute("src", "/mont-rebei.jpg");
-  expect(screen.getByRole("link", { name: "Foto · Dandradem1977" })).toHaveAttribute(
-    "href",
-    "https://commons.wikimedia.org/wiki/File:Congost_de_Mont-Rebei.jpg",
+  const cover = card.querySelector("img");
+  expect(cover).toHaveAttribute("src", "/mont-rebei.jpg");
+  expect(cover).toHaveAttribute(
+    "alt",
+    "Foto · Dandradem1977 · https://commons.wikimedia.org/wiki/File:Congost_de_Mont-Rebei.jpg · CC BY-SA 4.0",
   );
-  expect(screen.getByRole("link", { name: "CC BY-SA 4.0" })).toBeVisible();
+  expect(screen.queryByText(/Dandradem1977|CC BY-SA 4.0/)).not.toBeInTheDocument();
 
   await user.click(card);
   expect(screen.getByRole("heading", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
   const firstZone = await screen.findByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" });
   expect(firstZone).toBeVisible();
   expect(firstZone).toHaveAccessibleDescription(/Coincide con zonas protegidas/);
-  expect(firstZone.querySelector("img")).toHaveAttribute("src", item.enrichment?.image_url);
-  expect(screen.getByRole("link", { name: "Foto" })).toHaveAttribute("href", item.enrichment?.image_source);
+  expect(firstZone.querySelector("img")).toBeNull();
+  expect(screen.queryByRole("link", { name: "Foto" })).not.toBeInTheDocument();
   expect(screen.getByText("Zonas cerca de cursos de agua.")).toBeVisible();
+  expect(firstZone).toHaveAccessibleDescription(/Camarasa · 71 m en línea recta/);
+  expect(screen.getByRole("link", { name: /Agencia Europea de Medio Ambiente/ })).toHaveAttribute(
+    "href", "https://example.com/bathing",
+  );
   expect(screen.getByText("Cruza el curso de agua Barranco de Guadajana")).toBeVisible();
   expect(screen.getByText("Fuente: MITECO")).toBeVisible();
   expect(onSelect).not.toHaveBeenCalled();
@@ -118,8 +179,11 @@ it("keeps the localized collection and its loaded pages open after selecting a z
   const secondZone = await screen.findByRole("button", { name: "Zona, Mostrar en el mapa" });
   expect(fetchCollectionPage).toHaveBeenLastCalledWith("spain", { kind: collection.kind, region: collection.region }, "next-page", "", expect.any(AbortSignal));
   expect(screen.getByRole("button", { name: "Montserrat sobre Barranco de Guadajana, Mostrar en el mapa" })).toBeVisible();
-  expect(secondZone).toHaveAccessibleDescription(
-    "A 80 m de un curso de agua sin nombre",
+  expect(secondZone).toHaveAccessibleDescription(/A 80 m de un curso de agua sin nombre/);
+  expect(secondZone).toHaveAccessibleDescription(/92% de las observaciones · 11 meses en 2024/);
+  expect(secondZone).toHaveAccessibleDescription(/17 m de relieve modelizado bajo la línea/);
+  expect(screen.getByRole("link", { name: /JRC de la CE y Google/ })).toHaveAttribute(
+    "href", "https://example.com/surface-water",
   );
   expect(secondZone.querySelector("img")).toBeNull();
   await user.click(secondZone);

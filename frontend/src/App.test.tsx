@@ -283,7 +283,7 @@ describe("App", () => {
     expect(sidebar).toContainElement(item);
     expect(item).toHaveAttribute("aria-current", "location");
     await user.click(screen.getByRole("button", { name: "Menu" }));
-    expect(screen.getByRole("combobox", { name: "Restriction areas" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Show highline zones in restricted areas" })).toBeVisible();
     await user.keyboard("{Escape}");
     expect(within(screen.getByTestId("map-view")).getByText("restrictions")).toBeVisible();
     expect(screen.queryByTestId("filter-pill")).not.toBeInTheDocument();
@@ -471,8 +471,7 @@ describe("App", () => {
     renderApp();
 
     await user.click(screen.getByRole("button", { name: "Menu" }));
-    await user.click(screen.getByRole("combobox", { name: "Restriction areas" }));
-    await user.click(screen.getByRole("option", { name: "Informative" }));
+    await user.click(screen.getByRole("switch", { name: "Show highline zones in restricted areas" }));
 
     expect(screen.getByTestId("restriction-area-mode")).toHaveTextContent("informative");
     expect(window.localStorage.getItem("restrictionAreaMode")).toBe("informative");

@@ -1,11 +1,10 @@
-import { ArrowLeft, ArrowRight, Mountain, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Mountain, Search, X } from "lucide-react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { CollectionPath } from "@/lib/mapPath";
 import { fetchCollections } from "@/lib/api";
 import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
 import { CollectionItems } from "./CollectionItems";
-import { CollectionPhotoCredit } from "./CollectionPhotoCredit";
 
 interface DiscoverControlProps {
   country: string;
@@ -24,6 +23,8 @@ interface CollectionCardProps {
 }
 
 function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
+  const { t } = useI18n();
+  const titleId = useId();
   const [failedUrl, setFailedUrl] = useState<string>();
   const cover = image?.image_url && image.image_url !== failedUrl ? image : undefined;
 
@@ -31,13 +32,19 @@ function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
     <li className="min-w-0 overflow-hidden rounded-xl border border-hairline bg-card shadow-sm">
       <button
         type="button"
+        aria-labelledby={titleId}
         onClick={onSelect}
         className="group relative isolate flex aspect-[16/10] min-h-40 w-full items-end overflow-hidden bg-gradient-to-br from-primary to-ink text-start text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
       >
         {cover ? (
           <img
             src={cover.image_url}
-            alt=""
+            alt={[
+              t("discoverPhotoCredit"),
+              cover.image_creator,
+              cover.image_source,
+              cover.image_license || cover.image_license_url,
+            ].filter(Boolean).join(" · ")}
             loading="lazy"
             decoding="async"
             onError={() => setFailedUrl(cover.image_url)}
@@ -48,13 +55,16 @@ function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
         )}
         <span aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-t from-black/90 via-black/35 to-transparent" />
         <span className="flex w-full items-end justify-between gap-3 p-4">
-          <span className="text-lg font-bold leading-tight drop-shadow-sm">{title}</span>
+          <span id={titleId} className="text-lg font-bold leading-tight drop-shadow-sm">{title}</span>
           <ArrowRight aria-hidden="true" className="h-8 w-8 shrink-0 rounded-full border border-white/40 bg-black/25 p-1.5 group-hover:bg-white group-hover:text-primary-deep" />
         </span>
       </button>
-      {cover && <CollectionPhotoCredit photo={cover} />}
     </li>
   );
+}
+
+function normalizeSearch(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 function DiscoverCollections({ country, onSelect }: {
@@ -64,6 +74,7 @@ function DiscoverCollections({ country, onSelect }: {
   const { lang, t } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[]>();
   const [failed, setFailed] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -82,17 +93,42 @@ function DiscoverCollections({ country, onSelect }: {
   if (!collections) return <p role="status" className="px-4 pb-4 sm:px-6">{t("discoverLoading")}</p>;
   if (!collections.length) return <p className="px-4 pb-4 sm:px-6">{t("discoverEmpty")}</p>;
 
+  const terms = normalizeSearch(query.trim()).split(/\s+/);
+  const matches = collections.filter((collection) => {
+    const title = normalizeSearch(collection.names?.[lang] ?? collection.name);
+    return terms.every((term) => title.includes(term));
+  });
+
   return (
-    <ul className="grid min-h-0 auto-rows-max content-start items-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 md:grid-cols-1 md:px-4">
-      {collections.map((collection) => (
-        <CollectionCard
-          key={JSON.stringify([collection.kind, collection.region])}
-          title={collection.names?.[lang] ?? collection.name}
-          image={collection.image}
-          onSelect={() => onSelect(collection)}
+    <div className="flex min-h-0 flex-col gap-3">
+      <label className="relative mx-4 shrink-0 sm:mx-6 md:mx-4">
+        <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          type="search"
+          aria-label={t("discoverSearch")}
+          placeholder={t("discoverSearch")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="min-h-11 w-full rounded-lg border border-hairline bg-card pe-3 ps-10 text-base placeholder:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring md:text-sm"
         />
-      ))}
-    </ul>
+      </label>
+      {matches.length ? (
+        <ul className="grid min-h-0 auto-rows-max content-start items-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 md:grid-cols-1 md:px-4">
+          {matches.map((collection) => (
+            <CollectionCard
+              key={JSON.stringify([collection.kind, collection.region])}
+              title={collection.names?.[lang] ?? collection.name}
+              image={collection.image}
+              onSelect={() => onSelect(collection)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p role="status" className="px-4 pb-4 text-sm text-muted-foreground sm:px-6 md:px-4">
+          {t("discoverSearchEmpty")}
+        </p>
+      )}
+    </div>
   );
 }
 

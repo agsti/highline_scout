@@ -4,7 +4,6 @@ import { ApiError, fetchCollectionItem, fetchCollectionPage } from "@/lib/api";
 import { restrictionText, useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
-import { CollectionPhotoCredit } from "./CollectionPhotoCredit";
 import { Button } from "./ui/button";
 
 const lowercaseWaterNameWords = new Set([
@@ -40,7 +39,6 @@ export function CollectionItems({
   const { lang, t } = useI18n();
   const restrictionId = useId();
   const selectedRow = useRef<HTMLButtonElement>(null);
-  const [failedPhotos, setFailedPhotos] = useState<ReadonlySet<string>>(() => new Set());
   const [linkedItem, setLinkedItem] = useState<CollectionItem>();
   const [failedItemId, setFailedItemId] = useState<string>();
   const [items, setItems] = useState<CollectionItem[]>([]);
@@ -108,6 +106,9 @@ export function CollectionItems({
   const visibleItems = pinnedItem ? [pinnedItem, ...items] : items;
   const riverSource = visibleItems.find(({ zone }) => zone.properties.river_source)
     ?.zone.properties.river_source;
+  const waterFeatures = visibleItems.flatMap(({ zone }) => zone.properties.related_features?.features ?? []);
+  const bathingSource = waterFeatures.find(({ properties }) => properties.kind === "bathing_site")?.properties.source;
+  const surfaceSource = waterFeatures.find(({ properties }) => properties.kind === "surface_water")?.properties.source;
 
   return (
     <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
@@ -116,7 +117,6 @@ export function CollectionItems({
           const { id, enrichment, zone: { properties } } = item;
           const position = pinnedItem ? index : index + 1;
           const showRank = !isRiverCollection && position > 0;
-          const photoUrl = enrichment?.image_url;
           const waterName = isRiverCollection ? formatWaterName(properties.river_name) : null;
           const zoneName = enrichment?.name;
           const title = waterName
@@ -137,10 +137,33 @@ export function CollectionItems({
             river: waterName ?? "",
             distance: Math.ceil(properties.river_distance_m).toLocaleString(lang),
           });
+          const bathingDetails = properties.bathing_distance_m === undefined ? undefined
+            : t("collectionBathingSite", {
+              name: properties.bathing_site_name ?? "",
+              distance: Math.ceil(properties.bathing_distance_m).toLocaleString(lang),
+            });
+          const surfaceDetails = properties.water_occurrence === undefined
+            || properties.water_months_2024 === undefined
+            || properties.surface_water_distance_m === undefined ? undefined
+            : t("collectionSurfaceWater", {
+              occurrence: properties.water_occurrence,
+              months: properties.water_months_2024,
+              distance: Math.ceil(properties.surface_water_distance_m).toLocaleString(lang),
+            });
+          const terrainDetails = properties.water_span_exposure_m === undefined
+            || properties.water_anchor_height_difference_m === undefined ? undefined
+            : t("collectionWaterTerrain", {
+              relief: Math.round(properties.water_span_exposure_m),
+              difference: Math.round(properties.water_anchor_height_difference_m),
+            });
           const descriptionId = `${restrictionId}-${id}`;
           const riverId = `${descriptionId}-river`;
+          const bathingId = `${descriptionId}-bathing`;
+          const surfaceId = `${descriptionId}-surface`;
+          const terrainId = `${descriptionId}-terrain`;
           const descriptions = [
-            riverDetails && riverId, layerLabels && descriptionId,
+            riverDetails && riverId, bathingDetails && bathingId, surfaceDetails && surfaceId,
+            terrainDetails && terrainId, layerLabels && descriptionId,
           ].filter(Boolean).join(" ");
           return (
             <li key={id} className="rounded-xl border border-hairline bg-card shadow-sm">
@@ -171,6 +194,21 @@ export function CollectionItems({
                       {riverDetails}
                     </span>
                   )}
+                  {bathingDetails && (
+                    <span id={bathingId} className="block text-sm text-muted-foreground">
+                      {bathingDetails}
+                    </span>
+                  )}
+                  {surfaceDetails && (
+                    <span id={surfaceId} className="block text-sm text-muted-foreground">
+                      {surfaceDetails}
+                    </span>
+                  )}
+                  {terrainDetails && (
+                    <span id={terrainId} className="block text-sm text-muted-foreground">
+                      {terrainDetails}
+                    </span>
+                  )}
                   {layerLabels && (
                     <span id={descriptionId} className="mt-1 flex items-start gap-1.5 text-xs font-medium text-amber-900">
                       <ShieldAlert aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
@@ -178,24 +216,23 @@ export function CollectionItems({
                     </span>
                   )}
                 </span>
-                {photoUrl && !failedPhotos.has(photoUrl) && (
-                  <img
-                    src={photoUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    onError={() => setFailedPhotos((previous) => new Set(previous).add(photoUrl))}
-                    className="h-12 w-16 shrink-0 rounded-md object-cover"
-                  />
-                )}
                 <MapPin aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
               </button>
-              {photoUrl && enrichment && <CollectionPhotoCredit photo={enrichment} />}
             </li>
           );
         })}
       </ol>
       {riverSource && <p className="mt-3 text-xs text-muted-foreground">{riverSource}</p>}
+      {bathingSource && (
+        <a href={bathingSource} target="_blank" rel="noreferrer" className="mt-1 block text-xs text-muted-foreground underline">
+          {t("collectionBathingSource")}
+        </a>
+      )}
+      {surfaceSource && (
+        <a href={surfaceSource} target="_blank" rel="noreferrer" className="mt-1 block text-xs text-muted-foreground underline">
+          {t("collectionSurfaceWaterSource")}
+        </a>
+      )}
       {status === "loading" && <p role="status" className="mt-3 text-sm text-muted-foreground">{t("collectionLoading")}</p>}
       {status === "error" && (
         <div className="mt-3 flex flex-wrap items-center gap-3">

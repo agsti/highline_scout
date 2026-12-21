@@ -113,6 +113,13 @@ export interface CollectionItem {
     river_distance_m?: number;
     intersects_river?: boolean;
     river_source?: string;
+    bathing_site_name?: string;
+    bathing_distance_m?: number;
+    water_occurrence?: number;
+    surface_water_distance_m?: number;
+    water_months_2024?: number;
+    water_span_exposure_m?: number;
+    water_anchor_height_difference_m?: number;
     related_features?: CollectionRelatedFeatures;
   }>;
   enrichment: (CollectionPhoto & { name: string | null }) | null;

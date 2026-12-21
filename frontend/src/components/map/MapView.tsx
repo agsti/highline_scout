@@ -167,6 +167,11 @@ export function MapView({
       pane: "markerPane",
       interactive: false,
       style: { color: "#0369a1", weight: 5, opacity: 0.9 },
+      pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+        radius: feature.properties.kind === "bathing_site" ? 8 : 5,
+        interactive: false,
+        weight: 2, color: "#ffffff", fillColor: "#0369a1", fillOpacity: 1,
+      }),
     }).addTo(map) : undefined;
     return () => {
       footprint.remove();

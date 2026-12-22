@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -52,9 +52,8 @@ def group_zone_pairs(
                 anchors.append(a)
 
     find, union = _union_find(len(anchors))
-    pair_idx = [(index[c.a], index[c.b]) for c in candidates]
-    for i, j in pair_idx:
-        union(i, j)
+    for candidate in candidates:
+        union(index[candidate.a], index[candidate.b])
     coords = np.array([[a.x, a.y] for a in anchors])
     neighbors = cKDTree(coords).query_pairs(cluster_dist, output_type="ndarray")
     for i, j in neighbors:
@@ -65,8 +64,8 @@ def group_zone_pairs(
     for i in range(len(anchors)):
         members[find(i)].append(i)
     comp_pairs = defaultdict(list)  # component root -> Candidates
-    for c, (i, _j) in zip(candidates, pair_idx, strict=True):
-        comp_pairs[find(i)].append(c)
+    for candidate in candidates:
+        comp_pairs[find(index[candidate.a])].append(candidate)
 
     zones = []
     for root, idxs in members.items():
@@ -114,7 +113,15 @@ def dedup_candidates(cands: Iterable[Candidate],
                      grid_m: float = config.SEAM_DEDUP_GRID_M,
                      bearing_bucket_deg: float = config.SEAM_DEDUP_BEARING_DEG,
                      ) -> list[Candidate]:
-    """Drop near-duplicate pairs by a (midpoint, length, bearing) signature.
+    """Drop near-duplicate pairs by a (midpoint, length, bearing) signature."""
+    return list(unique_candidates(cands, grid_m, bearing_bucket_deg))
+
+
+def unique_candidates(
+    cands: Iterable[Candidate], grid_m: float = config.SEAM_DEDUP_GRID_M,
+    bearing_bucket_deg: float = config.SEAM_DEDUP_BEARING_DEG,
+) -> Iterator[Candidate]:
+    """Yield the first candidate with each signature.
 
     Endpoint order is canonicalized (sorted) so ``(a, b)`` and ``(b, a)`` — and
     the two overlapping regions' independent extractions of one line — collide.
@@ -130,7 +137,6 @@ def dedup_candidates(cands: Iterable[Candidate],
     into one component.
     """
     seen: set[tuple[int, int, int, int]] = set()
-    out: list[Candidate] = []
     for c in cands:
         (x1, y1), (x2, y2) = sorted(((c.a.x, c.a.y), (c.b.x, c.b.y)))
         mx, my = (x1 + x2) / 2.0, (y1 + y2) / 2.0
@@ -139,5 +145,4 @@ def dedup_candidates(cands: Iterable[Candidate],
                round(c.length / grid_m), round(brg / bearing_bucket_deg))
         if key not in seen:
             seen.add(key)
-            out.append(c)
-    return out
+            yield c

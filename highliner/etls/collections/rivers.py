@@ -40,6 +40,7 @@ from highliner.etls.collections.surface_water import (
     SURFACE_WATER_SOURCE,
     SurfaceWater,
     WaterPixel,
+    WindowedSurfaceWater,
     load_surface_water,
 )
 from highliner.models.candidate import Candidate
@@ -226,7 +227,8 @@ class SummerZone:
 
 def _summer_match(
     group: tuple[Zone, list[Candidate]], crs: str,
-    rivers: tuple[STRtree, list[str | None]], sites: STRtree, water: SurfaceWater,
+    rivers: tuple[STRtree, list[str | None]], sites: STRtree,
+    water: SurfaceWater | WindowedSurfaceWater,
 ) -> SummerZone | None:
     zone, pairs = group
     lines = [LineString(((p.a.x, p.a.y), (p.b.x, p.b.y))) for p in pairs]

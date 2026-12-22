@@ -4,6 +4,7 @@ import math
 import shutil
 from contextlib import ExitStack
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -105,14 +106,10 @@ def _water_tile(directory: Path, product: str, tile: str) -> Path:
     return path
 
 
-def load_surface_water(directory: Path, grid: Grid) -> SurfaceWater:
-    directory.mkdir(exist_ok=True)
-    west, south, east, north = grid.bbox
-    margin = WATER_SEARCH_M + 150
-    bounds = transform_bounds(
-        grid.crs, "EPSG:4326",
-        west - margin, south - margin, east + margin, north + margin,
-    )
+def _surface_window(
+    directory: Path, bounds: tuple[float, float, float, float], crs: str,
+    *, align: bool = True,
+) -> SurfaceWater:
     mosaics = []
     tiles = _tile_names(bounds)
     with ExitStack() as stack:
@@ -121,12 +118,62 @@ def load_surface_water(directory: Path, grid: Grid) -> SurfaceWater:
                 stack.enter_context(rasterio.open(path))
                 for path in (_water_tile(directory, product, tile) for tile in tiles)
             ]
-            mosaics.append(merge(datasets, bounds=bounds, indexes=[1], nodata=255))
+            mosaics.append(merge(
+                datasets, bounds=bounds, indexes=[1], nodata=255,
+                target_aligned_pixels=align,
+            ))
     (occurrence, affine), (seasonality, seasonality_affine) = mosaics
     if affine != seasonality_affine or occurrence.shape != seasonality.shape:
         raise ValueError("Surface-water rasters are not aligned")
     return SurfaceWater(
         occurrence[0], seasonality[0], affine,
-        Transformer.from_crs(grid.crs, "EPSG:4326", always_xy=True),
-        Transformer.from_crs("EPSG:4326", grid.crs, always_xy=True),
+        Transformer.from_crs(crs, "EPSG:4326", always_xy=True),
+        Transformer.from_crs("EPSG:4326", crs, always_xy=True),
     )
+
+
+@dataclass(frozen=True)
+class WindowedSurfaceWater:
+    directory: Path
+    crs: str
+    to_wgs84: Transformer
+
+    def near(self, point: Point, reach: BaseGeometry) -> WaterPixel | None:
+        lon, lat = self.to_wgs84.transform(point.x, point.y)
+        if not -60 <= lat < 80:
+            return None
+        return _water_block(
+            self.directory, self.crs, math.floor(lon * 10), math.floor(lat * 10),
+        ).near(point, reach)
+
+
+@lru_cache(maxsize=32)
+def _water_block(directory: Path, crs: str, x: int, y: int) -> SurfaceWater:
+    # Each 0.1-degree window has at least 0.05 degrees of overlap on land,
+    # enough for the 250 m search radius throughout the product latitude range.
+    bounds = (
+        max(-180, x / 10 - 0.05), max(-60, y / 10 - 0.05),
+        min(180, (x + 1) / 10 + 0.05), min(80, (y + 1) / 10 + 0.05),
+    )
+    return _surface_window(directory, bounds, crs)
+
+
+def load_surface_water(
+    directory: Path, grid: Grid,
+) -> SurfaceWater | WindowedSurfaceWater:
+    directory.mkdir(exist_ok=True)
+    west, south, east, north = grid.bbox
+    margin = WATER_SEARCH_M + 150
+    bounds = transform_bounds(
+        grid.crs, "EPSG:4326",
+        west - margin, south - margin, east + margin, north + margin,
+    )
+    width = (bounds[2] - bounds[0]) % 360
+    height = bounds[3] - bounds[1]
+    if max(width, height) > 4 or bounds[0] > bounds[2]:
+        return WindowedSurfaceWater(
+            directory, grid.crs, Transformer.from_crs(
+                grid.crs, "EPSG:4326", always_xy=True,
+            ),
+        )
+    return _surface_window(directory, bounds, grid.crs, align=False)

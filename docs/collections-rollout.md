@@ -27,7 +27,7 @@ Use one country database per rollout. Start with France as a pilot. The local ch
 
 ### Local rollout inventory
 
-The counts below reflect local grids with at least one candidate partition. The GeoNames codes are the values to use when enabling default enrichment. France, Italy, and the United Kingdom already have a local `country_code` file.
+The counts below reflect intended local grids with at least one candidate partition. The Netherlands has a backup grid alongside its canonical `netherlands` region. Build from a separate data root containing only the canonical region if the backup is present. The GeoNames codes are the values to use when enabling default enrichment. France, Italy, and the United Kingdom already have a local `country_code` file.
 
 | Country directory | Regions | GeoNames code |
 | --- | ---: | --- |
@@ -41,7 +41,7 @@ The counts below reflect local grids with at least one candidate partition. The 
 | `italy` | 20 | IT |
 | `luxembourg` | 1 | LU |
 | `malta` | 1 | MT |
-| `netherlands` | 2 | NL |
+| `netherlands` | 1 | NL |
 | `poland` | 1 | PL |
 | `slovenia` | 1 | SI |
 | `switzerland` | 1 | CH |

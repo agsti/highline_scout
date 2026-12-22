@@ -8,6 +8,7 @@ from typing import Any
 from zipfile import ZipFile
 
 import geopandas as gpd
+import pyarrow.parquet as pq
 from shapely import STRtree, force_2d, get_parts, segmentize, total_bounds
 from shapely.geometry import (
     LineString,
@@ -112,7 +113,12 @@ def _read_normalized(path: Path, modified_ns: int) -> gpd.GeoDataFrame:
 def _normalized_index(
     path: Path, crs: str, bounds: gpd.GeoSeries,
 ) -> tuple[STRtree, list[str | None]]:
-    rivers = _read_normalized(path, path.stat().st_mtime_ns)
+    fields = pq.read_schema(path).names  # type: ignore[no-untyped-call]
+    if "bbox" in fields:
+        wgs_bounds = tuple(bounds.to_crs("EPSG:4326").total_bounds)
+        rivers = gpd.read_parquet(path, columns=["geometry", "name"], bbox=wgs_bounds)
+    else:
+        rivers = _read_normalized(path, path.stat().st_mtime_ns)
     indices = rivers.sindex.query(bounds.to_crs(rivers.crs).iloc[0])
     selected = rivers.iloc[sorted(indices)]
     return STRtree(selected.geometry.to_crs(crs)), [

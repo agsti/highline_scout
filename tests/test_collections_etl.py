@@ -402,7 +402,7 @@ def test_non_spanish_river_collection_publishes_water_evidence(
         {"name": ["Wet river"]},
         geometry=[LineString([(404_000, y + 40), (404_100, y + 40)])],
         crs="EPSG:25831",
-    ).to_crs("EPSG:4326").to_parquet(source)
+    ).to_crs("EPSG:4326").to_parquet(source, write_covering_bbox=True)
     adapter = SimpleNamespace(prepare=lambda _: source, RIVER_CREDIT="Test provider")
     monkeypatch.setattr(rivers, "import_module", lambda _: adapter)
 

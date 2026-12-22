@@ -70,6 +70,6 @@ def prepare(directory: Path) -> Path:
     if not output.is_file():
         with TemporaryDirectory(dir=directory) as temporary:
             pending = Path(temporary) / output.name
-            _extract(bounds).to_parquet(pending, index=False)
+            _extract(bounds).to_parquet(pending, index=False, write_covering_bbox=True)
             pending.replace(output)
     return output

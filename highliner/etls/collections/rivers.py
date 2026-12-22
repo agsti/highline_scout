@@ -262,6 +262,11 @@ def _summer_match(
     )
 
 
+def _water_group_order(group: tuple[Zone, list[Candidate]]) -> tuple[int, int]:
+    west, south, _, _ = group[0].polygon.bounds
+    return int(west // 10_000), int(south // 10_000)
+
+
 def build_rivers(terrain: RegionTerrain) -> Collection | None:
     region = terrain.path
     country = region.parent
@@ -277,6 +282,8 @@ def build_rivers(terrain: RegionTerrain) -> Collection | None:
     site_index = STRtree(sites.geometry)
     water = load_surface_water(source.path.parent / "surface-water", grid)
     rivers = _river_index(source.path, grid.crs, [zone for zone, _ in groups])
+    if isinstance(water, WindowedSurfaceWater):
+        groups = sorted(groups, key=_water_group_order)
     matches = []
     for group in groups:
         match = _summer_match(group, grid.crs, rivers, site_index, water)

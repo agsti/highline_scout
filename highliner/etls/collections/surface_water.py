@@ -28,6 +28,7 @@ MAX_PIXEL_RIVER_DISTANCE_M = 50
 SEARCH_RADIUS_CELLS = 15
 MIN_OCCURRENCE = 60
 MIN_WATER_MONTHS = 8
+MAX_MOSAIC_DEGREES2 = 16
 _TILE_ROOT = "https://storage.googleapis.com/water-world/download2024/VER1-5"
 
 
@@ -170,7 +171,8 @@ def load_surface_water(
     )
     width = (bounds[2] - bounds[0]) % 360
     height = bounds[3] - bounds[1]
-    if max(width, height) > 4 or bounds[0] > bounds[2]:
+    if (width * height > MAX_MOSAIC_DEGREES2 or bounds[0] > bounds[2]
+            or bounds[1] < -60 or bounds[3] > 80):
         return WindowedSurfaceWater(
             directory, grid.crs, Transformer.from_crs(
                 grid.crs, "EPSG:4326", always_xy=True,

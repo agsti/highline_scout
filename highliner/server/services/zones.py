@@ -56,8 +56,10 @@ def group_zone_pairs(
     for i, j in pair_idx:
         union(i, j)
     coords = np.array([[a.x, a.y] for a in anchors])
-    for i, j in cKDTree(coords).query_pairs(cluster_dist):
-        union(i, j)
+    neighbors = cKDTree(coords).query_pairs(cluster_dist, output_type="ndarray")
+    for i, j in neighbors:
+        union(int(i), int(j))
+    del neighbors
 
     members = defaultdict(list)     # component root -> anchor indices
     for i in range(len(anchors)):

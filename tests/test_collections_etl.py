@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pyproj import Transformer
 from rasterio.transform import from_origin
-from shapely.geometry import LineString, Point, box, shape
+from shapely import STRtree
+from shapely.geometry import LineString, MultiLineString, Point, box, shape
 
 from highliner.core.geo import reproject_xy
 from highliner.etls.chunk.candidates import save_candidates
@@ -417,3 +418,22 @@ def test_non_spanish_river_collection_publishes_water_evidence(
     assert properties["river_source"] == "Test provider"
     assert properties["water_occurrence"] == 95
     assert "bathing_distance_m" not in properties
+
+
+@pytest.mark.parametrize("offset", [0, 100, 101])
+def test_dense_river_matching_preserves_distance_and_name_ties(offset: int) -> None:
+    spans = [
+        LineString([(x, 0), (x + 80, 0)]) for x in range(160)
+    ]
+    reach = LineString([(20, offset), (200, offset)])
+    index = STRtree([reach, reach, reach])
+    names = [None, "Zulu", "Alpha"]
+    geometry = MultiLineString(spans)
+
+    compact = rivers._nearest_river(index, names, geometry, [])
+    dense = rivers._nearest_river(index, names, geometry, spans)
+    assert dense == compact
+    if offset <= 100:
+        assert dense == rivers.RiverMatch(offset, "Alpha", 2)
+    else:
+        assert dense is None

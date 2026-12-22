@@ -156,13 +156,40 @@ def _river_index(
     return STRtree(geometries), names
 
 
+def _reach_distances(
+    index: STRtree, spans: MultiLineString, lines: list[LineString],
+) -> tuple[Any, Any]:
+    if len(lines) < 128:
+        indices, distances = index.query_nearest(
+            spans, max_distance=MAX_RIVER_DISTANCE_M, return_distance=True,
+        )
+        return indices, distances
+
+    # For dense zones, search their individual spans. Using the full multiline
+    # as a single tree query repeats a distance check over all its spans for
+    # each river reach in the zone's envelope.
+    west, south, east, north = spans.bounds
+    margin = MAX_RIVER_DISTANCE_M
+    reaches = index.query(
+        box(west - margin, south - margin, east + margin, north + margin),
+    )
+    if not reaches.size:
+        return reaches, reaches
+    pairs, distances = STRtree(lines).query_nearest(
+        index.geometries[reaches], max_distance=margin, return_distance=True,
+        all_matches=False,
+    )
+    if not distances.size:
+        return reaches[:0], distances
+    best = distances == distances.min()
+    return reaches[pairs[0, best]], distances[best]
+
+
 def _nearest_river(
     index: STRtree, names: list[str | None], spans: MultiLineString,
+    lines: list[LineString],
 ) -> RiverMatch | None:
-    indices, distances = index.query_nearest(
-        spans, max_distance=MAX_RIVER_DISTANCE_M,
-        return_distance=True,
-    )
+    indices, distances = _reach_distances(index, spans, lines)
     if distances.size and distances[0] <= MAX_RIVER_DISTANCE_M:
         # Multiple segments can intersect the same span. Prefer a named one
         # and resolve ties independently of STRtree traversal order.
@@ -237,7 +264,7 @@ def _summer_match(
     zone, pairs = group
     lines = [LineString(((p.a.x, p.a.y), (p.b.x, p.b.y))) for p in pairs]
     spans = MultiLineString(lines)
-    river = _nearest_river(*rivers, spans)
+    river = _nearest_river(*rivers, spans, lines)
     if river is None:
         return None
 

@@ -19,7 +19,7 @@ _PARAMS = {
     "request": "GetFeature",
     "typeNames": "dbsn:el_idr",
     "outputFormat": "application/vnd.geo+json",
-    "propertyName": "globalid,el_idr_nom,el_idr_nat,el_idr_liv,msGeometry",
+    "propertyName": "globalid,el_idr_nom,el_idr_art,el_idr_liv,msGeometry",
     "sortBy": "globalid",
 }
 
@@ -41,9 +41,10 @@ def _request_page(
 
 def _normalize(features: list[dict[str, Any]]) -> gpd.GeoDataFrame:
     rows = gpd.GeoDataFrame.from_features(features, crs="EPSG:4258")
-    # Keep natural lines on the surface. The source uses UNK for unnamed lines.
+    # DBSN v3 uses bed states 01 and 02 for natural and regulated channels,
+    # and level 02 for reaches not in underpasses.
     keep = (
-        rows["el_idr_nat"].eq("01") & rows["el_idr_liv"].eq("02")
+        rows["el_idr_art"].isin(("01", "02")) & rows["el_idr_liv"].eq("02")
         & rows.geom_type.isin(("LineString", "MultiLineString"))
     )
     rivers = rows.loc[keep, ["globalid", "el_idr_nom", "geometry"]].rename(

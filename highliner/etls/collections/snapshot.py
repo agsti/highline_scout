@@ -1,6 +1,7 @@
 """Publish an indexed collections snapshot for a country."""
 
 import json
+import logging
 import sqlite3
 from contextlib import closing
 from hashlib import sha256
@@ -15,6 +16,8 @@ from highliner.etls.collections.database import (
 )
 from highliner.etls.collections.models import Collection
 from highliner.etls.collections.registry import COLLECTION_KINDS
+
+_LOG = logging.getLogger(__name__)
 
 _SCHEMA = """
 CREATE TABLE snapshot (snapshot_id TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -179,6 +182,7 @@ def rebuild_collections(
             db.execute(_MAP_SCHEMA)
             for region in regions:
                 for name, definition in kinds.items():
+                    _LOG.info("Building %s/%s/%s", country_dir.name, region.name, name)
                     collection = definition.build(region)
                     if collection is not None:
                         _write_collection(db, name, region.name, collection)

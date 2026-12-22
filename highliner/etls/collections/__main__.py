@@ -1,6 +1,7 @@
 """Publish regional scouting-zone collections from precomputed terrain pairs."""
 
 import argparse
+import logging
 from pathlib import Path
 
 from highliner.core import config
@@ -23,6 +24,7 @@ def main() -> None:
     args = parser.parse_args()
     if args.country in {"", ".", ".."} or Path(args.country).name != args.country:
         parser.error("Use a country directory name.")
+    logging.basicConfig(level=logging.INFO)
     try:
         snapshot = rebuild_collections(
             args.data_dir / args.country, only=args.only, in_place=args.in_place,

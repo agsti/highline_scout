@@ -16,6 +16,7 @@ from highliner.etls.collections.database import (
 )
 from highliner.etls.collections.models import Collection
 from highliner.etls.collections.registry import COLLECTION_KINDS
+from highliner.etls.collections.terrain import RegionTerrain
 
 _LOG = logging.getLogger(__name__)
 
@@ -181,9 +182,10 @@ def rebuild_collections(
             db.executescript(_SCHEMA)
             db.execute(_MAP_SCHEMA)
             for region in regions:
+                terrain = RegionTerrain(region)
                 for name, definition in kinds.items():
                     _LOG.info("Building %s/%s/%s", country_dir.name, region.name, name)
-                    collection = definition.build(region)
+                    collection = definition.build(terrain)
                     if collection is not None:
                         _write_collection(db, name, region.name, collection)
             if only is not None and not db.execute(

@@ -1,6 +1,5 @@
 """Build an exposure-ordered collection from one terrain region."""
 
-import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
@@ -9,7 +8,6 @@ from itertools import combinations, islice
 from pathlib import Path
 from typing import Any
 
-import pyarrow.parquet as pq
 from pyproj import Transformer
 from shapely import STRtree, normalize
 from shapely.geometry import Polygon
@@ -20,16 +18,13 @@ from highliner.core.collections import EXPOSURE_ZONE_LIMIT
 from highliner.core.restrictions import LAYERS
 from highliner.etls.collections.models import Collection, CollectionZone
 from highliner.etls.collections.names import exposure_names
-from highliner.models.candidate import Candidate, PairFilter
+from highliner.etls.collections.terrain import RegionTerrain
 from highliner.models.zone import Zone
-from highliner.server.repositories import chunked_store, partition_cache
 from highliner.server.repositories.chunked_store import Grid
 from highliner.server.repositories.restrictions import load_layer
 from highliner.server.router.serializers import zones_to_geojson
-from highliner.server.services.zones import build_zones, dedup_candidates
 
 SPACING_M = 1000
-PAIR_FILTER = PairFilter(math.nextafter(70, math.inf), 300, 0, math.inf)
 
 
 @dataclass(frozen=True)
@@ -84,18 +79,6 @@ def _feature(ranked: RankedZone, crs: str, restrictions: list[str]) -> dict[str,
     return feature
 
 
-def _iter_region_pairs(region: Path, grid: Grid) -> Iterator[Candidate]:
-    for partition in sorted((region / "pairs").glob("q_*.parquet")):
-        if not pq.read_metadata(partition).num_rows:  # type: ignore[no-untyped-call]
-            continue
-        columns = partition_cache.read_pair_columns(partition)
-        yield from columns.select(grid.bbox, PAIR_FILTER)
-
-
-def region_pairs(region: Path, grid: Grid) -> list[Candidate]:
-    return dedup_candidates(_iter_region_pairs(region, grid))
-
-
 def identify_zone(zone: Zone, crs: str) -> RankedZone:
     lonlat = _project(zone.polygon, crs, config.WGS84_CRS)
     return RankedZone(lonlat, zone, sha256(normalize(lonlat).wkb).hexdigest())
@@ -147,9 +130,9 @@ def regional_collection(
     return Collection(region.name, lon, lat, members, names=names)
 
 
-def build_exposure(region: Path) -> Collection:
-    grid = chunked_store.read_grid(region)
-    zones = build_zones(region_pairs(region, grid))
+def build_exposure(terrain: RegionTerrain) -> Collection:
+    region, grid = terrain.path, terrain.grid
+    zones = (zone for zone, _ in terrain.groups)
     ranked = [identify_zone(zone, grid.crs) for zone in zones]
     ranked.sort(key=lambda zone: (-zone.zone.height_max, zone.zone_id))
     members = collection_members(

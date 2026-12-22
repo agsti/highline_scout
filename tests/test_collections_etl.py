@@ -17,6 +17,7 @@ from highliner.etls.collections import exposure, rivers
 from highliner.etls.collections.enrichment import SCHEMA
 from highliner.etls.collections.snapshot import rebuild_collections
 from highliner.etls.collections.surface_water import SurfaceWater
+from highliner.etls.collections.terrain import RegionTerrain
 from highliner.models.anchor import Anchor
 from highliner.models.candidate import Candidate
 from highliner.server.app import create_app
@@ -46,7 +47,7 @@ def test_exposure_etl_keeps_backfill_for_each_exclusion_set(
         )
         layer.to_crs("EPSG:4326").to_parquet(restrictions / f"{layer_id}.parquet")
 
-    collection = exposure.build_exposure(region)
+    collection = exposure.build_exposure(RegionTerrain(region))
 
     assert [zone.feature["properties"]["height_max"] for zone in collection.zones] == [
         100, 90, 80, 70,

@@ -31,7 +31,6 @@ from highliner.etls.collections.exposure import (
     RankedZone,
     collection_members,
     identify_zone,
-    region_pairs,
     regional_collection,
     spaced_zones,
 )
@@ -44,10 +43,9 @@ from highliner.etls.collections.surface_water import (
     WindowedSurfaceWater,
     load_surface_water,
 )
+from highliner.etls.collections.terrain import RegionTerrain
 from highliner.models.candidate import Candidate
 from highliner.models.zone import Zone
-from highliner.server.repositories.chunked_store import read_grid
-from highliner.server.services.zones import group_zone_pairs
 
 EEA_COUNTRIES = {
     "austria": "AT", "czechia": "CZ", "france": "FR", "ireland": "IE",
@@ -264,14 +262,14 @@ def _summer_match(
     )
 
 
-def build_rivers(region: Path) -> Collection | None:
+def build_rivers(terrain: RegionTerrain) -> Collection | None:
+    region = terrain.path
     country = region.parent
     source = _load_source(country)
     if source is None:
         return None
 
-    grid = read_grid(region)
-    groups = group_zone_pairs(region_pairs(region, grid))
+    grid, groups = terrain.grid, terrain.groups
     if not groups:
         return regional_collection(region, grid, (), river_names(region))
 

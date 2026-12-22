@@ -1,5 +1,5 @@
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -110,7 +110,7 @@ def reproject_candidates(cands: list[Candidate], src_crs: str,
     return out
 
 
-def dedup_candidates(cands: list[Candidate],
+def dedup_candidates(cands: Iterable[Candidate],
                      grid_m: float = config.SEAM_DEDUP_GRID_M,
                      bearing_bucket_deg: float = config.SEAM_DEDUP_BEARING_DEG,
                      ) -> list[Candidate]:

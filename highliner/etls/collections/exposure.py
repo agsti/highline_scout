@@ -86,7 +86,7 @@ def _feature(ranked: RankedZone, crs: str, restrictions: list[str]) -> dict[str,
 def region_pairs(region: Path, grid: Grid) -> list[Candidate]:
     pairs: list[Candidate] = []
     for partition in sorted((region / "pairs").glob("q_*.parquet")):
-        columns = partition_cache.pair_columns(partition)
+        columns = partition_cache.read_pair_columns(partition)
         pairs.extend(columns.select(grid.bbox, PAIR_FILTER))
     return dedup_candidates(pairs)
 

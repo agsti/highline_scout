@@ -1,7 +1,8 @@
-"""Build Spain's river collections from MITECO's Tramos de ríos archive."""
+"""Build regional scouting collections with mapped river and water evidence."""
 
 from dataclasses import dataclass
-from functools import partial
+from functools import lru_cache, partial
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -46,6 +47,11 @@ from highliner.models.zone import Zone
 from highliner.server.repositories.chunked_store import read_grid
 from highliner.server.services.zones import group_zone_pairs
 
+EEA_COUNTRIES = {
+    "austria": "AT", "czechia": "CZ", "france": "FR", "ireland": "IE",
+    "italy": "IT", "luxembourg": "LU", "malta": "MT", "netherlands": "NL",
+    "poland": "PL", "slovenia": "SI", "spain": "ES",
+}
 MAX_RIVER_DISTANCE_M = 100
 RIVER_OVERLAY_MARGIN_M = 10
 SOURCE_CREDIT = "Fuente: Ministerio para la Transición Ecológica y el Reto Demográfico"
@@ -70,6 +76,49 @@ def _river_source(country: Path) -> Path:
     return country / "rivers" / "riospfafs.zip"
 
 
+@dataclass(frozen=True)
+class RiverSource:
+    path: Path
+    credit: str
+    bathing_code: str | None
+
+
+def _load_source(country: Path) -> RiverSource | None:
+    if country.name == "spain":
+        path = _river_source(country)
+        return RiverSource(path, SOURCE_CREDIT, "ES") if path.is_file() else None
+    module = f"{__package__}.countries.{country.name}"
+    try:
+        adapter = import_module(module)
+    except ModuleNotFoundError as exc:
+        if exc.name != module:
+            raise
+        return None
+    directory = country / "rivers"
+    directory.mkdir(exist_ok=True)
+    return RiverSource(
+        adapter.prepare(directory), adapter.RIVER_CREDIT,
+        EEA_COUNTRIES.get(country.name),
+    )
+
+
+@lru_cache(maxsize=2)
+def _read_normalized(path: Path, modified_ns: int) -> gpd.GeoDataFrame:
+    del modified_ns
+    return gpd.read_parquet(path, columns=["geometry", "name"])
+
+
+def _normalized_index(
+    path: Path, crs: str, bounds: gpd.GeoSeries,
+) -> tuple[STRtree, list[str | None]]:
+    rivers = _read_normalized(path, path.stat().st_mtime_ns)
+    indices = rivers.sindex.query(bounds.to_crs(rivers.crs).iloc[0])
+    selected = rivers.iloc[sorted(indices)]
+    return STRtree(selected.geometry.to_crs(crs)), [
+        _river_name(name) for name in selected["name"]
+    ]
+
+
 def _river_index(
     source: Path, crs: str, zones: list[Zone],
 ) -> tuple[STRtree, list[str | None]]:
@@ -78,6 +127,8 @@ def _river_index(
     bounds = box(west - margin, south - margin, east + margin, north + margin)
     # Densify the bounding box before GeoPandas projects it to the source CRS.
     bbox = gpd.GeoSeries([segmentize(bounds, 1000)], crs=crs)
+    if source.suffix == ".parquet":
+        return _normalized_index(source, crs, bbox)
     with ZipFile(source) as archive:
         layers = sorted(name for name in archive.namelist()
                         if name.lower().endswith(".shp"))
@@ -116,8 +167,10 @@ def _nearest_river(
 
 
 def _river_features(
-    match: RiverMatch, zone: Zone, crs: str, index: STRtree, names: list[str | None],
+    match: RiverMatch, zone: Zone, crs: str,
+    river_index: tuple[STRtree, list[str | None]], credit: str,
 ) -> list[dict[str, Any]]:
+    index, names = river_index
     footprint = zone.polygon.buffer(RIVER_OVERLAY_MARGIN_M)
     to_wgs84 = partial(reproject_xy, src_crs=crs, dst_crs=config.WGS84_CRS)
     features = []
@@ -131,7 +184,7 @@ def _river_features(
                     "type": "Feature",
                     "geometry": mapping(transform(to_wgs84, part)),
                     "properties": {
-                        "kind": "river", "name": match.name, "source": SOURCE_CREDIT,
+                        "kind": "river", "name": match.name, "source": credit,
                     },
                 })
     return features
@@ -205,8 +258,8 @@ def _summer_match(
 
 def build_rivers(region: Path) -> Collection | None:
     country = region.parent
-    source = _river_source(country)
-    if country.name != "spain" or not source.is_file():
+    source = _load_source(country)
+    if source is None:
         return None
 
     grid = read_grid(region)
@@ -214,10 +267,10 @@ def build_rivers(region: Path) -> Collection | None:
     if not groups:
         return regional_collection(region, grid, (), river_names(region))
 
-    sites = projected_sites(source.parent, grid.crs)
+    sites = projected_sites(source.path.parent, grid.crs, source.bathing_code)
     site_index = STRtree(sites.geometry)
-    water = load_surface_water(source.parent / "surface-water", grid)
-    rivers = _river_index(source, grid.crs, [zone for zone, _ in groups])
+    water = load_surface_water(source.path.parent / "surface-water", grid)
+    rivers = _river_index(source.path, grid.crs, [zone for zone, _ in groups])
     matches = []
     for group in groups:
         match = _summer_match(group, grid.crs, rivers, site_index, water)
@@ -230,21 +283,23 @@ def build_rivers(region: Path) -> Collection | None:
     wgs84_sites = sites.to_crs(config.WGS84_CRS)
     for member in members:
         _add_water_context(
-            member, by_zone[member.zone_id], wgs84_sites, grid.crs, rivers,
+            member, by_zone[member.zone_id], wgs84_sites, grid.crs,
+            (rivers, source.credit),
         )
     return regional_collection(region, grid, members, river_names(region))
 
 
 def _add_water_context(
     member: CollectionZone, match: SummerZone, sites: gpd.GeoDataFrame, crs: str,
-    river_index: tuple[STRtree, list[str | None]],
+    hydrography: tuple[tuple[STRtree, list[str | None]], str],
 ) -> None:
+    river_index, credit = hydrography
     river = match.river
-    features = _river_features(river, match.ranked.zone, crs, *river_index)
+    features = _river_features(river, match.ranked.zone, crs, river_index, credit)
     properties = member.feature["properties"]
     properties.update(
         river_distance_m=river.distance_m, intersects_river=river.distance_m == 0,
-        river_name=river.name, river_source=SOURCE_CREDIT,
+        river_name=river.name, river_source=credit,
         water_span_exposure_m=match.pair.exposure,
         water_anchor_height_difference_m=match.pair.height_diff,
         related_features={"type": "FeatureCollection", "features": features},

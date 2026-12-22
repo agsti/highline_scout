@@ -374,3 +374,45 @@ def test_spain_river_collections_use_bathing_and_surface_water_evidence(
                  if not item["zone"]["properties"]["restriction_layers"])
         ]
         assert filtered["next_cursor"].endswith(":2")
+
+
+def test_non_spanish_river_collection_publishes_water_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    country = tmp_path / "canada"
+    region = country / "test_region"
+    (region / "pairs").mkdir(parents=True)
+    (region / "grid.json").write_text(json.dumps({
+        "bbox": [390000, 4600000, 420000, 4630000],
+        "chunk_m": 10000, "crs": "EPSG:25831",
+    }))
+    y = 4_610_000
+    _stub_surface_water(monkeypatch, y)
+    save_candidates([
+        Candidate(
+            Anchor(404_000, y, 500, ()), Anchor(404_100, y, 500, ()), 100, 150, 0,
+        ),
+    ], region / "pairs" / "q_0_0.parquet")
+
+    source = country / "rivers" / "normalized.parquet"
+    source.parent.mkdir()
+    gpd.GeoDataFrame(
+        {"name": ["Wet river"]},
+        geometry=[LineString([(404_000, y + 40), (404_100, y + 40)])],
+        crs="EPSG:25831",
+    ).to_crs("EPSG:4326").to_parquet(source)
+    adapter = SimpleNamespace(prepare=lambda _: source, RIVER_CREDIT="Test provider")
+    monkeypatch.setattr(rivers, "import_module", lambda _: adapter)
+
+    snapshot = rebuild_collections(country)
+    with sqlite3.connect(snapshot) as db:
+        row = db.execute(
+            "SELECT zone FROM collection_zone WHERE kind = 'rivers'",
+        ).fetchone()
+    properties = json.loads(row[0])["properties"]
+    assert properties["river_name"] == "Wet river"
+    assert properties["river_source"] == "Test provider"
+    assert properties["water_occurrence"] == 95
+    assert "bathing_distance_m" not in properties

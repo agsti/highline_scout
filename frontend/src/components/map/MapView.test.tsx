@@ -174,6 +174,7 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
         countryBounds={props?.countryBounds}
         collectionPath={props?.collectionPath}
         onNavigateCollection={props?.onNavigateCollection}
+        discoverOpen={props?.discoverOpen}
         onFindMe={props?.onFindMe}
         selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
@@ -604,6 +605,18 @@ describe("MapView", () => {
 
     await user.click(screen.getByRole("button", { name: "Redueix" }));
     expect(leafletMocks.zoomOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the mobile zoom controls while the collections panel is open", () => {
+    renderMapView({ discoverOpen: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("hidden", "md:flex");
+  });
+
+  it("keeps the mobile zoom controls while a collection is open", () => {
+    renderMapView({ discoverOpen: true, viewingCollection: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("flex", "md:flex");
   });
 
   it("shows a loading spinner over the map while a request is in flight, then hides it", async () => {

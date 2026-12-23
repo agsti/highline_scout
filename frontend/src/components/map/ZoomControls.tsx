@@ -6,6 +6,7 @@ interface ZoomControlsProps {
   onFindMe?: () => void;
   locating?: boolean;
   belowPlaceSearch?: boolean;
+  hiddenOnMobile?: boolean;
   onZoomIn: () => void;
   onZoomOut: () => void;
 }
@@ -19,12 +20,14 @@ export function ZoomControls({
   onFindMe,
   locating,
   belowPlaceSearch,
+  hiddenOnMobile = false,
 }: ZoomControlsProps) {
   const { t } = useI18n();
 
   return (
     <div className={cn(
-      "absolute left-3 z-[1000] flex flex-col overflow-hidden rounded-[10px] bg-card shadow-zoom md:bottom-10 md:left-auto md:right-4 md:top-auto",
+      "absolute left-3 z-[1000] flex-col overflow-hidden rounded-[10px] bg-card shadow-zoom md:bottom-10 md:left-auto md:right-4 md:top-auto md:flex",
+      hiddenOnMobile ? "hidden" : "flex",
       belowPlaceSearch ? "top-[126px]" : "top-[78px]",
     )}>
       <button type="button" aria-label={t("zoomIn")} onClick={onZoomIn} className={BUTTON}>

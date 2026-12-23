@@ -374,6 +374,7 @@ export function App() {
             viewingCollection={viewingCollection}
             collectionPath={collectionPath}
             onNavigateCollection={navigateCollection}
+            discoverOpen={discoverOpen}
             desktopFilters={(!viewingCollection || showCollectionRestrictionControls) && (
               <FiltersPanel
                 filters={viewingCollection ? undefined : filters}

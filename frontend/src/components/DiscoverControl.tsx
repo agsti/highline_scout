@@ -171,7 +171,7 @@ export function DiscoverControl({
     <aside
       id="discover-sidebar"
       aria-labelledby="discover-sidebar-title"
-      className={`grid min-h-0 shrink-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:border-l md:border-t-0 md:pb-0 ${
+      className={`grid min-h-0 shrink-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0 ${
         path
           ? "h-[min(72dvh,calc(100dvh-15rem))]"
           : "h-[min(88dvh,calc(100dvh-4.75rem))]"

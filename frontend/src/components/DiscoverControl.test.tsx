@@ -272,7 +272,9 @@ it("gives the collections panel a tall mobile sheet and a scrollable list", asyn
   expect(sidebar).toHaveClass(
     "h-[min(88dvh,calc(100dvh-4.75rem))]",
     "overflow-hidden",
+    "rounded-t-2xl",
     "md:h-full",
+    "md:rounded-none",
   );
   expect(sidebar).not.toHaveClass("h-[48dvh]");
   const list = sidebar.querySelector("ul");

@@ -80,8 +80,9 @@ def test_hyphenated_map_urls_render_internal_country_metadata(
             in response.text
         )
     label = country_id.replace("_", " ").title()
-    assert f"<title>{label} highline scouting map | Highline Scout</title>" in (
-        response.text
+    assert (
+        f"<title>{label} highline map · 1 mapped region | Highline Scout</title>"
+        in response.text
     )
 
 

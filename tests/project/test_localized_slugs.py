@@ -4,11 +4,14 @@ from pathlib import Path
 from highliner.core.localized_slugs import (
     SLUGS_PATH,
     canonical_country_path,
+    canonical_public_path,
     collection_path,
     country_id_from_slug,
     load_slugs,
     map_path,
     public_country_slug,
+    public_region_slug,
+    region_id_from_slug,
 )
 
 _REPO = Path(__file__).resolve().parents[2]
@@ -20,7 +23,12 @@ def test_shared_slug_json_is_the_canonical_source() -> None:
     assert payload["routes"]["ca"] == ["mapa", "colleccions"]
     assert payload["collection_slugs"]["exposure"][2] == "most-exposed"
     assert payload["country_slugs"]["spain"] == ["espanya", "espana", "spain"]
+    assert payload["country_slugs"]["austria"] == ["austria", "austria", "austria"]
+    assert payload["country_slugs"]["canada"] == ["canada", "canada", "canada"]
+    assert payload["country_slugs"]["malta"] == ["malta", "malta", "malta"]
     assert payload["region_slugs"]["spain"]["catalonia"][0] == "catalunya"
+    assert payload["region_slugs"]["french_polynesia"]["bora_bora"][2] == "bora-bora"
+    assert payload["region_slugs"]["malta"]["malta"][2] == "malta"
     frontend = (_REPO / "frontend" / "src" / "lib" / "placeSlugs.ts").read_text()
     routes = (_REPO / "frontend" / "src" / "lib" / "mapPath.ts").read_text()
     assert "localized_slugs.json" in frontend
@@ -75,3 +83,19 @@ def test_public_country_slugs_round_trip_listed_and_unlisted_ids() -> None:
     assert canonical_country_path(
         "/ca/mapa/united_kingdom/colleccions/mes-exposats/england"
     ) == "/ca/mapa/regne-unit/colleccions/mes-exposats/england"
+
+
+def test_public_region_slugs_round_trip_listed_and_unlisted_ids() -> None:
+    assert public_region_slug("bora_bora", "french_polynesia") == "bora-bora"
+    assert region_id_from_slug("bora-bora", "french_polynesia") == "bora_bora"
+    assert region_id_from_slug("bora_bora", "french_polynesia") == "bora_bora"
+    assert public_region_slug("new_region", "new_country") == "new-region"
+    assert region_id_from_slug("new-region", "new_country") == "new_region"
+    assert collection_path(
+        "en", "french_polynesia", "exposure", "bora_bora",
+    ) == "/en/map/french-polynesia/collections/most-exposed/bora-bora"
+    assert canonical_public_path(
+        "/en/map/french-polynesia/collections/most-exposed/bora_bora"
+    ) == "/en/map/french-polynesia/collections/most-exposed/bora-bora"
+    assert canonical_public_path("/map/spain/") == "/map/spain"
+    assert canonical_public_path("/") == "/"

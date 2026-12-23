@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import "./styles/globals.css";
 import { App } from "./App";
@@ -7,7 +7,7 @@ import { SeoHead } from "./components/SeoHead";
 import { initAnalytics } from "./lib/analytics";
 import { I18nProvider } from "./lib/i18n";
 import { readMapPath } from "./lib/mapPath";
-import { seoForPath } from "./lib/seo";
+import { loadSeoStats, readInjectedSeoStats, seoForPath } from "./lib/seo";
 
 void initAnalytics();
 
@@ -21,8 +21,19 @@ function normalizePathname(pathname: string) {
 
 export function PublicApp({ pathname = window.location.pathname }: { pathname?: string }) {
   const route = normalizePathname(pathname);
-  const page = seoForPath(route);
+  const [page, setPage] = useState(() => seoForPath(route, readInjectedSeoStats()));
   const methodology = METHODOLOGY_PATHS.has(route);
+
+  useEffect(() => {
+    setPage(seoForPath(route, readInjectedSeoStats()));
+    const controller = new AbortController();
+    void loadSeoStats(route, controller.signal)
+      .then((stats) => {
+        if (stats && !controller.signal.aborted) setPage(seoForPath(route, stats));
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [route]);
 
   return (
     <I18nProvider initialLang={methodology ? page.lang : readMapPath(route).lang}>

@@ -95,6 +95,9 @@ export interface CollectionSummary {
   names?: Partial<Record<"ca" | "es" | "en", string>>;
   image?: CollectionCover | null;
   center: [longitude: number, latitude: number];
+  zone_count?: number;
+  max_exposure_m?: number | null;
+  max_length_m?: number | null;
 }
 
 export type CollectionRelatedFeatures = FeatureCollection<Feature<

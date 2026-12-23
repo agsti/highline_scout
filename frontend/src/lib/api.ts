@@ -104,6 +104,14 @@ export async function fetchCountries(signal?: AbortSignal) {
   return response.countries;
 }
 
+export async function fetchRegions(country: string, signal?: AbortSignal) {
+  const response = await fetchJson<{ regions: { name: string; country: string }[] }>(
+    `/regions?${query({ country })}`,
+    signal,
+  );
+  return response.regions;
+}
+
 export async function fetchRestrictionLayers(country: string, signal?: AbortSignal): Promise<RestrictionLayerMeta[]> {
   const response = await fetchJson<RestrictionLayersResponse>(`/restrictions/layers?${query({ country })}`, signal);
   return response.layers;

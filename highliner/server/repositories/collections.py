@@ -127,8 +127,12 @@ class CollectionStore:
         rows = self.db.execute(
             "SELECT * FROM collection ORDER BY name COLLATE NOCASE, kind, region"
         )
+        stats = self._all_zone_stats()
         return [
-            _summary(row, _cover(covers.get((row["kind"], row["region"]))))
+            _summary(
+                row, _cover(covers.get((row["kind"], row["region"]))),
+                stats.get((row["kind"], row["region"])),
+            )
             for row in rows
         ]
 
@@ -176,7 +180,9 @@ class CollectionStore:
         extra = self._zone_enrichment(page)
         cover = self._collection_cover(kind, region)
         return {
-            **_summary(row, dict(cover) if cover else None),
+            **_summary(
+                row, dict(cover) if cover else None, self._zone_stats(kind, region),
+            ),
             "zones": [
                 _item(member, extra)
                 for member in page
@@ -220,6 +226,28 @@ class CollectionStore:
         """, (kind, region, item_id)).fetchone()
         return _item(row, self._zone_enrichment([row])) if row else None
 
+    def _all_zone_stats(self) -> dict[tuple[str, str], dict[str, Any]]:
+        rows = self.db.execute("""
+            SELECT kind, region, COUNT(*) AS zone_count,
+                   MAX(json_extract(zone, '$.properties.height_max')) AS max_exposure_m,
+                   MAX(json_extract(zone, '$.properties.length_max')) AS max_length_m
+            FROM collection_zone
+            GROUP BY kind, region
+        """)
+        return {
+            (row["kind"], row["region"]): _stats_payload(row) for row in rows
+        }
+
+    def _zone_stats(self, kind: str, region: str) -> dict[str, Any]:
+        row = self.db.execute("""
+            SELECT COUNT(*) AS zone_count,
+                   MAX(json_extract(zone, '$.properties.height_max')) AS max_exposure_m,
+                   MAX(json_extract(zone, '$.properties.length_max')) AS max_length_m
+            FROM collection_zone
+            WHERE kind = ? AND region = ?
+        """, (kind, region)).fetchone()
+        return _stats_payload(row)
+
     def _collection_cover(self, kind: str, region: str) -> sqlite3.Row | None:
         if not self.has_enrichment:
             return None
@@ -246,15 +274,34 @@ def _item(row: sqlite3.Row, enrichment: dict[str, dict[str, Any]]) -> dict[str, 
     }
 
 
-def _summary(row: sqlite3.Row, cover: dict[str, Any] | None) -> dict[str, Any]:
+def _stats_payload(row: sqlite3.Row | None) -> dict[str, Any]:
+    if row is None:
+        return {"zone_count": 0, "max_exposure_m": None, "max_length_m": None}
+    exposure = row["max_exposure_m"]
+    length = row["max_length_m"]
+    return {
+        "zone_count": int(row["zone_count"] or 0),
+        "max_exposure_m": None if exposure is None else float(exposure),
+        "max_length_m": None if length is None else float(length),
+    }
+
+
+def _summary(
+    row: sqlite3.Row, cover: dict[str, Any] | None,
+    stats: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     image = cover if cover and cover["image_url"] else {"image_url": row["image_url"]}
     names = json.loads(row["names"]) if "names" in row.keys() else {}
-    return {
+    payload = {
         "kind": row["kind"], "region": row["region"],
         "name": names.get("en", row["name"]), "names": names,
         "center": [row["center_lon"], row["center_lat"]],
         "image": image if image["image_url"] else None,
     }
+    payload.update(stats or {
+        "zone_count": 0, "max_exposure_m": None, "max_length_m": None,
+    })
+    return payload
 
 
 def _cover(row: sqlite3.Row | None) -> dict[str, Any] | None:

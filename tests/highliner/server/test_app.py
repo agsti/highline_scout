@@ -1,11 +1,31 @@
+import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from highliner.core import config
+from highliner.etls.collections.snapshot import _SCHEMA
 from highliner.server import app as app_module
 from highliner.server.app import create_app
+
+
+def _write_public_data(data_dir: Path) -> None:
+
+    region_dir = data_dir / "spain" / "catalonia"
+    region_dir.mkdir(parents=True)
+    (region_dir / "grid.json").write_text(
+        json.dumps({"bbox": [0, 0, 300, 300], "chunk_m": 10000.0})
+    )
+    with sqlite3.connect(data_dir / "spain" / "collections.sqlite3") as db:
+        db.executescript(_SCHEMA)
+        db.execute("INSERT INTO snapshot VALUES (?)", ("a" * 64,))
+        db.execute(
+            "INSERT INTO collection VALUES (?, ?, ?, 1, 42, NULL, ?)",
+            ("exposure", "catalonia", "Catalonia",
+             '{"ca":"Catalunya","es":"Cataluña","en":"Catalonia"}'),
+        )
 
 
 @pytest.fixture
@@ -16,6 +36,9 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
         "<script type=\"module\" src=\"/assets/app.js\"></script></head>"
         "<body><div id=\"root\"></div></body></html>"
     )
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "assets" / "index-abc123.js").write_text("console.log(1)")
+    _write_public_data(tmp_path)
     monkeypatch.setattr(app_module, "_frontend_dir", lambda: tmp_path,
                         raising=False)
     return TestClient(app_module.create_app(data_dir=tmp_path))
@@ -65,11 +88,14 @@ def test_sitemap_lists_only_public_urls(client: TestClient) -> None:
     ("path", "lang", "title", "description"),
     [
         ("/en/how-it-works", "en", "How it works | Highline Scout",
-         "Find potential highline spots to scout with Highline Scout."),
+         "Learn how Highline Scout finds cliff anchors, pairs them across "
+         "deep gaps, and ranks potential highline zones to scout."),
         ("/ca/how-it-works", "ca", "Com funciona | Highline Scout",
-         "Descobreix possibles spots de highline per explorar amb Highline Scout."),
+         "Descobreix com Highline Scout troba ancoratges al cingle, els "
+         "emparella sobre el buit i ordena possibles zones per explorar."),
         ("/es/how-it-works", "es", "Cómo funciona | Highline Scout",
-         "Descubre posibles spots de highline para explorar con Highline Scout."),
+         "Descubre cómo Highline Scout encuentra anclajes en el acantilado, "
+         "los empareja sobre el vacío y ordena posibles zonas para explorar."),
     ],
 )
 def test_methodology_routes_render_localized_metadata_for_crawlers(
@@ -108,7 +134,11 @@ def test_methodology_routes_render_localized_metadata_for_crawlers(
     )
     assert (
         '<meta property="og:image" '
-        'content="https://highlinescout.com/social-card.png">' in response.text
+        'content="https://highlinescout.com/social-card.jpg">' in response.text
+    )
+    assert (
+        '<meta name="twitter:image" '
+        'content="https://highlinescout.com/social-card.jpg">' in response.text
     )
     assert '<meta property="og:image:width" content="1200">' in response.text
     assert '<meta property="og:image:height" content="630">' in response.text
@@ -131,7 +161,11 @@ def test_methodology_metadata_uses_the_bound_route_not_query_params(
 
 
 def test_unknown_path_remains_not_found(client: TestClient) -> None:
-    assert client.get("/unknown").status_code == 404
+    response = client.get("/unknown")
+    assert response.status_code == 404
+    assert "text/html" in response.headers["content-type"]
+    assert 'name="robots" content="noindex"' in response.text
+    assert response.headers["cache-control"] == "no-cache"
 
 
 def test_static_index_has_english_metadata_for_non_js_crawlers() -> None:
@@ -150,7 +184,11 @@ def test_static_index_has_english_metadata_for_non_js_crawlers() -> None:
     )
     assert (
         '<meta property="og:image" '
-        'content="https://highlinescout.com/social-card.png"' in index_html
+        'content="https://highlinescout.com/social-card.jpg"' in index_html
+    )
+    assert (
+        '<meta name="twitter:image" '
+        'content="https://highlinescout.com/social-card.jpg"' in index_html
     )
     assert '<meta property="og:image:width" content="1200"' in index_html
     assert '<meta property="og:image:height" content="630"' in index_html

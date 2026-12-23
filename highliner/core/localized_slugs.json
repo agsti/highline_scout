@@ -76,6 +76,21 @@
       "eslovenia",
       "slovenia"
     ],
+    "austria": [
+      "austria",
+      "austria",
+      "austria"
+    ],
+    "canada": [
+      "canada",
+      "canada",
+      "canada"
+    ],
+    "malta": [
+      "malta",
+      "malta",
+      "malta"
+    ],
     "spain": [
       "espanya",
       "espana",
@@ -128,6 +143,21 @@
         "viena",
         "viena",
         "vienna"
+      ],
+      "burgenland": [
+        "burgenland",
+        "burgenland",
+        "burgenland"
+      ],
+      "salzburg": [
+        "salzburg",
+        "salzburg",
+        "salzburg"
+      ],
+      "vorarlberg": [
+        "vorarlberg",
+        "vorarlberg",
+        "vorarlberg"
       ]
     },
     "canada": {
@@ -263,6 +293,23 @@
         "provence-alpes-cote-d-azur"
       ]
     },
+    "french_polynesia": {
+      "bora_bora": [
+        "bora-bora",
+        "bora-bora",
+        "bora-bora"
+      ],
+      "moorea": [
+        "moorea",
+        "moorea",
+        "moorea"
+      ],
+      "tahiti": [
+        "tahiti",
+        "tahiti",
+        "tahiti"
+      ]
+    },
     "ireland": {
       "ireland": [
         "irlanda",
@@ -335,6 +382,13 @@
         "vall-daosta",
         "valle-de-aosta",
         "aosta-valley"
+      ]
+    },
+    "malta": {
+      "malta": [
+        "malta",
+        "malta",
+        "malta"
       ]
     },
     "luxembourg": {

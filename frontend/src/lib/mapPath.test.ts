@@ -27,13 +27,28 @@ it("keeps unfamiliar country and region IDs usable", () => {
   const collection = { kind: "rivers", region: "new_region" };
   writeMapPath("new_country", collection, "es", true);
   expect(window.location.pathname).toBe(
-    "/es/mapa/new-country/colecciones/cerca-de-rios/new_region",
+    "/es/mapa/new-country/colecciones/cerca-de-rios/new-region",
   );
   expect(readMapPath(window.location.pathname)).toMatchObject({
     country: "new_country", lang: "es", collection,
   });
   expect(readMapPath("/es/mapa/new_country/colecciones/cerca-de-rios/new_region"))
     .toMatchObject({ country: "new_country", lang: "es", collection });
+  expect(readMapPath("/es/mapa/new-country/colecciones/cerca-de-rios/new-region"))
+    .toMatchObject({ country: "new_country", lang: "es", collection });
+});
+
+it("round-trips hyphenated bora-bora collection slugs and accepts legacy underscores", () => {
+  const collection = { kind: "exposure", region: "bora_bora" };
+  writeMapPath("french_polynesia", collection, "en", true);
+  expect(window.location.pathname).toBe(
+    "/en/map/french-polynesia/collections/most-exposed/bora-bora",
+  );
+  expect(readMapPath(window.location.pathname)).toMatchObject({
+    country: "french_polynesia", lang: "en", collection,
+  });
+  expect(readMapPath("/en/map/french-polynesia/collections/most-exposed/bora_bora"))
+    .toMatchObject({ country: "french_polynesia", collection });
 });
 
 it.each([

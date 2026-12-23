@@ -56,8 +56,8 @@ export function readMapPath(pathname: string): {
   }
 }
 
-export function writeMapPath(
-  country: string, collection: CollectionPath | undefined, lang: Lang, replace = false,
+export function publicMapPath(
+  country: string, collection: CollectionPath | undefined, lang: Lang,
 ) {
   const [map, collections] = ROUTES[lang];
   const segments = collection
@@ -68,8 +68,18 @@ export function writeMapPath(
     ]
     : ["map", publicCountrySlug(country)];
   if (collection?.itemId) segments.push(collection.itemId);
+  return "/" + segments.map(encodeURIComponent).join("/");
+}
+
+export function countryMapPath(country: string) {
+  return `/map/${encodeURIComponent(publicCountrySlug(country))}`;
+}
+
+export function writeMapPath(
+  country: string, collection: CollectionPath | undefined, lang: Lang, replace = false,
+) {
   const url = new URL(window.location.href);
-  const pathname = "/" + segments.map(encodeURIComponent).join("/");
+  const pathname = publicMapPath(country, collection, lang);
   if (url.pathname === pathname) return;
   url.pathname = pathname;
   if (replace) window.history.replaceState(window.history.state, "", url);

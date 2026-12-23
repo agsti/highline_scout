@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type L from "leaflet";
 import { AboutDialog } from "./components/AboutDialog";
+import { CrawlDirectory } from "./components/CrawlDirectory";
 import { DiscoverControl } from "./components/DiscoverControl";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { AppShell } from "./components/AppShell";
@@ -261,7 +262,11 @@ export function App() {
     );
   }
 
-  const countryBounds = countries.find((entry) => entry.id === country)?.bounds_lonlat;
+  const countryEntry = countries.find((entry) => entry.id === country);
+  const countryBounds = countryEntry?.bounds_lonlat;
+  const countryName = countryEntry?.display_name ?? country
+    .replace(/[_-]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 
   useEffect(() => {
     if (!selectedCollectionZone || !collectionPath?.itemId) return;
@@ -371,6 +376,18 @@ export function App() {
   return (
     <>
       <AppShell
+        heading={viewingCollection ? undefined : t("mapHeading", { name: countryName })}
+        directory={(
+          <CrawlDirectory
+            countries={countries}
+            onCountryNavigate={handleCountryChange}
+            onCollectionNavigate={(nextCountry, collection) => {
+              if (nextCountry !== country) handleCountryChange(nextCountry);
+              navigateCollection({ kind: collection.kind, region: collection.region });
+              setDiscoverOpen(true);
+            }}
+          />
+        )}
         map={
           <MapView
             minLen={appliedLengthRange[0]}

@@ -43,6 +43,7 @@ from highliner.server.router import (
     subscribe,
     zones,
 )
+from highliner.server.seo_html import apply_route_body
 from highliner.server.seo_pages import (
     collection_exists,
     country_exists,
@@ -62,9 +63,10 @@ def _frontend_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
-def _methodology_html(index_html: Path, path: str) -> str:
+def _methodology_html(index_html: Path, path: str, app: FastAPI) -> str:
     lang, metadata = seo.methodology_metadata(path)
-    return seo.inject_metadata(index_html.read_text(), lang, metadata)
+    document = seo.inject_metadata(index_html.read_text(), lang, metadata)
+    return apply_route_body(document, app, path)
 
 
 def _geoapify_meta() -> str:
@@ -90,21 +92,25 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         shutdown_telemetry()
 
 
-def _inject_shell(index_html: Path, html: str | None) -> str:
-    if html is not None:
-        return html
-    lang, metadata = seo.home_metadata()
-    document = seo.inject_metadata(
-        index_html.read_text(encoding="utf-8"), lang, metadata,
-    )
+def _inject_shell(
+    index_html: Path, html: str | None, app: FastAPI, path: str,
+) -> str:
+    if html is None:
+        lang, metadata = seo.home_metadata()
+        html = seo.inject_metadata(
+            index_html.read_text(encoding="utf-8"), lang, metadata,
+        )
+        html = apply_route_body(html, app, path)
     geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
     if not geoapify_key:
-        return document
-    return document.replace("</head>", f"{_geoapify_meta()}</head>", 1)
+        return html
+    return html.replace("</head>", f"{_geoapify_meta()}</head>", 1)
 
 
-def _shell_response(index_html: Path, html: str | None) -> Response:
-    return _html_response(_inject_shell(index_html, html))
+def _shell_response(
+    index_html: Path, html: str | None, app: FastAPI, path: str,
+) -> Response:
+    return _html_response(_inject_shell(index_html, html, app, path))
 
 
 def _public_page_missing(app: FastAPI, path: str) -> bool:
@@ -148,7 +154,9 @@ def _mount_frontend(app: FastAPI) -> None:
             html = seo.render_public_html(
                 index_html, request.app, request.url.path, geoapify_key,
             )
-            return _shell_response(index_html, html)
+            return _shell_response(
+                index_html, html, request.app, request.url.path,
+            )
 
         collection_routes = (
             "/map/{country}/collections",
@@ -195,7 +203,7 @@ def _register_seo_routes(app: FastAPI) -> None:
         index_html = _frontend_dir() / "index.html"
         if not index_html.is_file():
             raise HTTPException(status_code=404)
-        return _html_response(_methodology_html(index_html, path))
+        return _html_response(_methodology_html(index_html, path, app))
 
     # For SEO: close over each path so a query string cannot alter its
     # canonical metadata.

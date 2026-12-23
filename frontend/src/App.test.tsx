@@ -313,8 +313,10 @@ describe("App", () => {
       expect(window.location.pathname).toBe(path);
     }
 
-    await user.click(screen.getByRole("button", { name: /all collections|back/i }));
-    const card = await screen.findByRole("button", { name: "Brittany" });
+    await user.click(screen.getByRole("link", { name: /all collections|back/i }));
+    const card = await within(await screen.findByRole("complementary")).findByRole(
+      "link", { name: "Brittany" },
+    );
     expect(screen.queryByRole("button", { name: "Discover" })).not.toBeInTheDocument();
     expect(screen.getByTestId("filter-controls")).toBeInTheDocument();
     expect(screen.getByTestId("enabled-restrictions")).toHaveTextContent("zepa");

@@ -21,7 +21,8 @@ describe("HowItWorksPage", () => {
       </I18nProvider>,
     );
 
-    expect(screen.getByRole("heading", { name: /how it works/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /how it works/i })).toBeInTheDocument();
     expect(screen.queryByText(/ICGC|MITECO/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Explore the map" })).toHaveAttribute("href", "/");
   });
 });

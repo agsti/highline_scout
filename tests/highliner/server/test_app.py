@@ -58,6 +58,7 @@ def test_sitemap_lists_only_public_urls(client: TestClient) -> None:
                  "/es/how-it-works"):
         assert f"https://highlinescout.com{path}" in sitemap.text
     assert "/zones" not in sitemap.text
+    assert 'xmlns:xhtml="http://www.w3.org/1999/xhtml"' in sitemap.text
 
 
 @pytest.mark.parametrize(

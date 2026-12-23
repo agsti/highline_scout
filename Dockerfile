@@ -9,6 +9,9 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 
 COPY frontend/ ./
+# Shared localized URL slugs live in the Python package; the frontend stage
+# only copies frontend/, so import the canonical JSON from the repo layout.
+COPY highliner/core/localized_slugs.json /app/highliner/core/localized_slugs.json
 ARG VITE_GEOAPIFY_API_KEY
 RUN npm run build
 

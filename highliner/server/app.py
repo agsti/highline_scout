@@ -1,12 +1,11 @@
-import json
 import os
-import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from html import escape
 from pathlib import Path
+from threading import Lock
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -20,6 +19,7 @@ from highliner.core.telemetry import (
     init_sentry,
     shutdown_telemetry,
 )
+from highliner.server import seo
 from highliner.server.repositories.collections import CollectionConnectionPool
 from highliner.server.router import (
     anchors,
@@ -35,134 +35,23 @@ from highliner.server.router import (
     zones,
 )
 
-# For SEO: the one public origin used in crawler-visible URLs and metadata.
-_CANONICAL_ORIGIN = "https://highlinescout.com"
-# For SEO: these are the only localized public pages we expose to crawlers.
-_METHODOLOGY_PATHS = (
-    "/en/how-it-works",
-    "/ca/how-it-works",
-    "/es/how-it-works",
-)
-# For SEO: social crawlers require an absolute, production-hosted preview URL.
-_SOCIAL_CARD = "https://highlinescout.com/social-card.png"
-_SOCIAL_CARD_ALT = "Highline Scout logo on a forest-green background"
-_HEAD_TAG_PATTERN = re.compile(
-    r"<title\b[^>]*>.*?</title\s*>|<meta\b[^>]*>|<link\b[^>]*>|"
-    r"<script\b[^>]*>.*?</script\s*>",
-    flags=re.DOTALL | re.IGNORECASE,
-)
-_METHODOLOGY_METADATA = {
-    "/en/how-it-works": (
-        "en",
-        "How it works | Highline Scout",
-        "Find potential highline spots to scout with Highline Scout.",
-    ),
-    "/ca/how-it-works": (
-        "ca",
-        "Com funciona | Highline Scout",
-        "Descobreix possibles spots de highline per explorar amb Highline Scout.",
-    ),
-    "/es/how-it-works": (
-        "es",
-        "Cómo funciona | Highline Scout",
-        "Descubre posibles spots de highline para explorar con Highline Scout.",
-    ),
-}
-
 
 def _frontend_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
-# For SEO: advertise only stable, public URLs; map API and filter URLs stay out.
-def _sitemap() -> str:
-    urls = (f"{_CANONICAL_ORIGIN}/", *(f"{_CANONICAL_ORIGIN}{path}"
-                                         for path in _METHODOLOGY_PATHS))
-    entries = "".join(f"<url><loc>{url}</loc></url>" for url in urls)
-    return ('<?xml version="1.0" encoding="UTF-8"?>'
-            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-            f"{entries}</urlset>")
-
-
-# For SEO: render route-specific metadata before JavaScript runs for crawlers.
-def _methodology_metadata(path: str) -> tuple[str, str]:
-    lang, title, description = _METHODOLOGY_METADATA[path]
-    canonical = f"{_CANONICAL_ORIGIN}{path}"
-    alternates = "".join(
-        f'<link rel="alternate" hreflang="{alternate_lang}" '
-        f'href="{_CANONICAL_ORIGIN}/{alternate_lang}/how-it-works">'
-        for alternate_lang in ("ca", "es", "en")
-    )
-    json_ld = json.dumps({
-        "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "HighlineScout",
-        "url": _CANONICAL_ORIGIN + "/",
-        "applicationCategory": "TravelApplication",
-        "publisher": {"@type": "Organization", "name": "HighlineScout"},
-    }, separators=(",", ":"))
-    return lang, (
-        f"<title>{title}</title>"
-        f'<meta name="description" content="{description}">'
-        f'<link rel="canonical" href="{canonical}">'
-        f"{alternates}"
-        '<link rel="alternate" hreflang="x-default" '
-        f'href="{_CANONICAL_ORIGIN}/en/how-it-works">'
-        f'<meta property="og:title" content="{title}">'
-        f'<meta property="og:description" content="{description}">'
-        f'<meta property="og:url" content="{canonical}">'
-        '<meta property="og:type" content="website">'
-        f'<meta property="og:image" content="{_SOCIAL_CARD}">'
-        '<meta property="og:image:width" content="1200">'
-        '<meta property="og:image:height" content="630">'
-        f'<meta property="og:image:alt" content="{_SOCIAL_CARD_ALT}">'
-        '<meta name="twitter:card" content="summary_large_image">'
-        f'<meta name="twitter:title" content="{title}">'
-        f'<meta name="twitter:description" content="{description}">'
-        f'<script type="application/ld+json">{json_ld}</script>'
-    )
-
-
-def _is_seo_tag(tag: str) -> bool:
-    lower_tag = tag.lower()
-    if lower_tag.startswith("<title"):
-        return True
-    if lower_tag.startswith("<meta"):
-        return bool(re.search(
-            r"\b(?:name|property)\s*=\s*['\"](?:description|keywords|robots|"
-            r"twitter:|og:)", lower_tag))
-    if lower_tag.startswith("<link"):
-        return bool(re.search(r"\brel\s*=\s*['\"]canonical['\"]", lower_tag)
-                    or (re.search(r"\brel\s*=\s*['\"]alternate['\"]", lower_tag)
-                        and "hreflang=" in lower_tag))
-    return bool(lower_tag.startswith("<script")
-                and "application/ld+json" in lower_tag)
-
-
-# For SEO: replace old SEO tags while preserving Vite's CSS and module scripts.
-def _remove_seo_tags(head_content: str) -> str:
-    return _HEAD_TAG_PATTERN.sub(
-        lambda match: "" if _is_seo_tag(match.group()) else match.group(),
-        head_content,
-    )
-
-
-# For SEO: inject localized metadata into the served shell without replacing assets.
 def _methodology_html(index_html: Path, path: str) -> str:
-    lang, metadata = _methodology_metadata(path)
-    document = index_html.read_text()
-    document = re.sub(r"<html\b[^>]*>", f'<html lang="{lang}">', document,
-                      count=1)
-    return re.sub(
-        r"(<head\b[^>]*>)(.*?)(</head>)",
-        lambda match: (
-            f"{match.group(1)}"
-            f"{_remove_seo_tags(match.group(2))}"
-            f"{metadata}{match.group(3)}"
-        ),
-        document,
-        count=1,
-        flags=re.DOTALL | re.IGNORECASE,
+    lang, metadata = seo.methodology_metadata(path)
+    return seo.inject_metadata(index_html.read_text(), lang, metadata)
+
+
+def _geoapify_meta() -> str:
+    geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
+    if not geoapify_key:
+        return ""
+    return (
+        '<meta name="highliner-geoapify-key" '
+        f'content="{escape(geoapify_key, quote=True)}">'
     )
 
 
@@ -175,22 +64,28 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         shutdown_telemetry()
 
 
+def _shell_response(index_html: Path, html: str | None) -> Response:
+    geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
+    if html is None:
+        if not geoapify_key:
+            return FileResponse(index_html)
+        shell = index_html.read_text(encoding="utf-8").replace(
+            "</head>", f"{_geoapify_meta()}</head>", 1,
+        )
+        return HTMLResponse(shell, headers={"Cache-Control": "no-cache"})
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 def _mount_frontend(app: FastAPI) -> None:
     frontend_dir = _frontend_dir()
     index_html = frontend_dir / "index.html"
     if index_html.is_file():
-        def map_shell() -> Response:
+        def map_shell(request: Request) -> Response:
             geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
-            if not geoapify_key:
-                return FileResponse(index_html)
-            meta = (
-                '<meta name="highliner-geoapify-key" '
-                f'content="{escape(geoapify_key, quote=True)}">'
+            html = seo.render_public_html(
+                index_html, request.app, request.url.path, geoapify_key,
             )
-            shell = index_html.read_text(encoding="utf-8").replace(
-                "</head>", f"{meta}</head>", 1,
-            )
-            return HTMLResponse(shell, headers={"Cache-Control": "no-cache"})
+            return _shell_response(index_html, html)
 
         collection_routes = (
             "/map/{country}/collections",
@@ -226,6 +121,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     # App-wide state the routers read via highliner.server.router.deps.
     app.state.data_dir = data_dir
     app.state.collection_connections = CollectionConnectionPool()
+    app.state.sitemap_lock = Lock()
+    app.state.sitemap_cache = None
 
     for module in (health, countries, regions, collections, zones, anchors, density,
                    restrictions, feedback, subscribe, rig_reports):
@@ -242,11 +139,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
             "Disallow: /density\n"
             "Disallow: /anchors\n"
             "Disallow: /restrictions\n"
-            f"Sitemap: {_CANONICAL_ORIGIN}/sitemap.xml\n"
+            f"Sitemap: {seo.CANONICAL_ORIGIN}/sitemap.xml\n"
         )
 
-    def sitemap() -> Response:
-        return Response(content=_sitemap(), media_type="application/xml")
+    def sitemap(request: Request) -> Response:
+        return Response(
+            content=seo.cached_sitemap_xml(request.app),
+            media_type="application/xml",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     # For SEO: serve a crawler-complete document for each explicit public route.
     def methodology_shell(path: str) -> HTMLResponse:
@@ -263,11 +164,12 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
         return endpoint
 
-    for path in _METHODOLOGY_PATHS:
+    for path in seo.METHODOLOGY_PATHS:
         app.add_api_route(path, methodology_endpoint(path),
                           include_in_schema=False)
     app.add_api_route("/robots.txt", robots, include_in_schema=False)
-    app.add_api_route("/sitemap.xml", sitemap, include_in_schema=False)
+    app.add_api_route("/sitemap.xml", sitemap, methods=["GET", "HEAD"],
+                      include_in_schema=False)
 
     # After include_router, so the known-path set covers every API route and
     # collapses everything else (static assets, 404s) to "other".

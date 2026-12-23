@@ -20,6 +20,6 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "../highliner/core/localized_slugs.json"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

@@ -16,9 +16,11 @@ from numpy.typing import NDArray
 from pyproj import Transformer
 from rasterio.merge import merge
 from rasterio.warp import transform_bounds
+from requests.adapters import HTTPAdapter
 from shapely import distance, points
 from shapely.geometry import Point
 from shapely.geometry.base import BaseGeometry
+from urllib3.util.retry import Retry
 
 from highliner.server.repositories.chunked_store import Grid
 
@@ -98,11 +100,16 @@ def _water_tile(directory: Path, product: str, tile: str) -> Path:
     if not path.is_file():
         with TemporaryDirectory(dir=directory) as temporary:
             pending = Path(temporary) / name
-            with requests.get(
-                f"{_TILE_ROOT}/{product}/{name}", stream=True, timeout=60,
-            ) as response, pending.open("wb") as file:
-                response.raise_for_status()
-                shutil.copyfileobj(response.raw, file)
+            with requests.Session() as session:
+                session.mount("https://", HTTPAdapter(max_retries=Retry(
+                    total=4, backoff_factor=2,
+                    status_forcelist=(429, 500, 502, 503, 504),
+                )))
+                url = f"{_TILE_ROOT}/{product}/{name}"
+                with session.get(url, stream=True, timeout=(15, 60)) as response:
+                    response.raise_for_status()
+                    with pending.open("wb") as file:
+                        shutil.copyfileobj(response.raw, file)
             pending.replace(path)
     return path
 

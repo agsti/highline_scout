@@ -275,7 +275,9 @@ describe("App", () => {
 
     const sidebar = await screen.findByRole("complementary");
     expect(screen.queryAllByTestId("filter-controls")).toHaveLength(0);
-    expect(screen.getByTestId("enabled-restrictions")).toHaveTextContent("zepa");
+    await waitFor(() => {
+      expect(screen.getByTestId("enabled-restrictions")).toHaveTextContent("zepa");
+    });
     expect(apiMocks.fetchCollectionPage).toHaveBeenCalledWith(
       "france", { kind: "exposure", region: "bretagne" }, null, "", expect.any(AbortSignal),
     );
@@ -423,9 +425,10 @@ describe("App", () => {
     const user = userEvent.setup();
     renderApp();
 
-    await screen.findByTestId("restriction-layer-count");
+    await waitFor(() => {
+      expect(screen.getByTestId("restriction-layer-count")).toHaveTextContent("1");
+    });
     expect(apiMocks.fetchRestrictionLayers).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("restriction-layer-count")).toHaveTextContent("1");
 
     await user.click(screen.getByRole("button", { name: "set english" }));
     expect(apiMocks.fetchRestrictionLayers).toHaveBeenCalledTimes(1);

@@ -6,6 +6,10 @@ import { RESTRICTION_MIN_ZOOM } from "@/lib/map-style";
 import type { CollectionRelatedFeatures } from "@/types/highliner";
 import { MapView } from "./MapView";
 
+vi.hoisted(() => {
+  vi.stubEnv("VITE_GEOAPIFY_API_KEY", "test-key");
+});
+
 const leafletMocks = vi.hoisted(() => ({
   canvas: vi.fn(),
   circleMarker: vi.fn(),

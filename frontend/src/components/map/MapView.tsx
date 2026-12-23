@@ -2,6 +2,7 @@ import L from "leaflet";
 import { Loader2 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { captureMapSettled } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
 import type { CollectionPath } from "@/lib/mapPath";
 import type { MapViewState } from "@/lib/geo";
 import { useI18n } from "@/lib/i18n";
@@ -37,6 +38,7 @@ interface MapViewProps {
   viewingCollection?: boolean;
   collectionPath?: CollectionPath;
   onNavigateCollection?: (path: CollectionPath) => void;
+  discoverOpen?: boolean;
   desktopFilters?: ReactNode;
   onFindMe?: () => void;
   locating?: boolean;
@@ -64,6 +66,7 @@ export function MapView({
   viewingCollection = false,
   collectionPath,
   onNavigateCollection,
+  discoverOpen = false,
   desktopFilters,
   onFindMe,
   locating,
@@ -135,7 +138,8 @@ export function MapView({
     element: mapElement,
     t,
     lang,
-    countryBounds: viewingCollection ? undefined : countryBounds,
+    countryBounds,
+    viewingCollection,
     locationView,
     onViewportChange: handleViewportChange,
     onViewStateChange,
@@ -249,7 +253,10 @@ export function MapView({
   return (
     <div className="relative h-full w-full">
       <div ref={setMapElementRef} className="h-full w-full" />
-      <div className="pointer-events-none absolute inset-x-3 top-[78px] z-[1001] flex max-w-sm flex-col gap-2 md:left-4 md:right-auto md:top-[76px] md:z-[1000] md:w-[296px]">
+      <div className={cn(
+        "pointer-events-none absolute inset-x-3 top-[78px] z-[1001] max-w-sm flex-col gap-2 md:left-4 md:right-auto md:top-[76px] md:z-[1000] md:flex md:w-[296px]",
+        discoverOpen && !viewingCollection ? "hidden" : "flex",
+      )}>
         {GEOAPIFY_KEY && (
           <PlaceSearch apiKey={GEOAPIFY_KEY} getCenter={getSearchCenter} onSelect={selectPlace} />
         )}
@@ -271,6 +278,7 @@ export function MapView({
       <MapContextMenu point={contextMenu} t={t} onDismiss={() => setContextMenu(null)} />
       <ZoomControls
         belowPlaceSearch={Boolean(GEOAPIFY_KEY)}
+        hiddenOnMobile={discoverOpen && !viewingCollection}
         onFindMe={onFindMe}
         locating={locating}
         onZoomIn={() => mapRef.current?.zoomIn()}

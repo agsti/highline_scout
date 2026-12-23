@@ -53,7 +53,7 @@ export function MapChrome(props: MapChromeProps) {
         <DiscoverTrigger open={false} onToggle={props.onDiscoverToggle} />
       )}
       <CaveatChip />
-      <ZoomHintToast active={!props.viewingCollection && props.densityMode} />
+      <ZoomHintToast active={!props.discoverOpen && !props.viewingCollection && props.densityMode} />
       <ErrorToast
         message={props.errorMessage}
         eventId={props.errorEventId}
@@ -66,7 +66,7 @@ export function MapChrome(props: MapChromeProps) {
         </div>
       )}
 
-      {(!props.viewingCollection || props.showCollectionRestrictionControls) && (
+      {(!props.discoverOpen || props.viewingCollection) && (!props.viewingCollection || props.showCollectionRestrictionControls) && (
         <>
           <div className="pointer-events-none absolute inset-x-3 bottom-6 z-[1000] flex flex-col items-center gap-2 md:hidden">
             {props.legend}

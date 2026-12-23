@@ -174,6 +174,7 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
         countryBounds={props?.countryBounds}
         collectionPath={props?.collectionPath}
         onNavigateCollection={props?.onNavigateCollection}
+        discoverOpen={props?.discoverOpen}
         onFindMe={props?.onFindMe}
         selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
@@ -604,6 +605,66 @@ describe("MapView", () => {
 
     await user.click(screen.getByRole("button", { name: "Redueix" }));
     expect(leafletMocks.zoomOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides the mobile zoom controls while the collections panel is open", () => {
+    renderMapView({ discoverOpen: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("hidden", "md:flex");
+  });
+
+  it("keeps the mobile zoom controls while a collection is open", () => {
+    renderMapView({ discoverOpen: true, viewingCollection: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("flex", "md:flex");
+  });
+
+  it("does not refit or recenter the map when a collection view closes", () => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: new URL("https://example.com/map/spain"),
+    });
+    const countryBounds: [number, number, number, number] = [-10, 35, 5, 44];
+    const { rerender } = renderMapView({ countryBounds });
+    expect(leafletMocks.fitBounds).toHaveBeenCalledTimes(1);
+
+    leafletMocks.fitBounds.mockClear();
+    leafletMocks.setView.mockClear();
+    rerender(
+      <I18nProvider>
+        <MapView
+          viewingCollection
+          countryBounds={countryBounds}
+          minLen={20}
+          maxLen={150}
+          minExposure={30}
+          showAnchors
+          restrictionAreaMode="informative"
+          enabledRestrictions={[]}
+          restrictionLayers={[]}
+          onViewportChange={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    rerender(
+      <I18nProvider>
+        <MapView
+          viewingCollection={false}
+          countryBounds={countryBounds}
+          minLen={20}
+          maxLen={150}
+          minExposure={30}
+          showAnchors
+          restrictionAreaMode="informative"
+          enabledRestrictions={[]}
+          restrictionLayers={[]}
+          onViewportChange={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(leafletMocks.fitBounds).not.toHaveBeenCalled();
+    expect(leafletMocks.setView).not.toHaveBeenCalled();
   });
 
   it("shows a loading spinner over the map while a request is in flight, then hides it", async () => {

@@ -111,7 +111,7 @@ export function CollectionItems({
   const surfaceSource = waterFeatures.find(({ properties }) => properties.kind === "surface_water")?.properties.source;
 
   return (
-    <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-6 sm:pb-6">
+    <div className="h-full min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 touch-pan-y sm:px-6 sm:pb-6">
       <ol className="space-y-2.5">
         {visibleItems.map((item, index) => {
           const { id, enrichment, zone: { properties } } = item;

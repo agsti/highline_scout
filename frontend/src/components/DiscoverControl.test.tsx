@@ -255,3 +255,29 @@ it("numbers filtered exposure zones consecutively across pages", async () => {
     "spain", { kind: "exposure", region: "catalonia" }, "next-page", "zec", expect.any(AbortSignal),
   );
 });
+
+it("gives the collections panel a tall mobile sheet and a scrollable list", async () => {
+  const user = userEvent.setup();
+  vi.mocked(fetchCollections).mockResolvedValue([
+    { kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42] },
+  ]);
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  const sidebar = await screen.findByRole("complementary", { name: "Descubre" });
+  expect(sidebar).toHaveClass(
+    "h-[min(88dvh,calc(100dvh-4.75rem))]",
+    "overflow-hidden",
+    "rounded-t-2xl",
+    "md:h-full",
+    "md:rounded-none",
+  );
+  expect(sidebar).not.toHaveClass("h-[48dvh]");
+  const list = sidebar.querySelector("ul");
+  expect(list).toHaveClass("min-h-0", "flex-1", "overflow-y-auto", "overscroll-contain");
+  expect(list?.parentElement).toHaveClass("h-full", "min-h-0", "overflow-hidden");
+});

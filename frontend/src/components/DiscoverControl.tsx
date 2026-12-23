@@ -89,9 +89,9 @@ function DiscoverCollections({ country, onSelect }: {
     return () => controller.abort();
   }, [country]);
 
-  if (failed) return <p role="alert" className="px-4 pb-4 sm:px-6">{t("discoverError")}</p>;
-  if (!collections) return <p role="status" className="px-4 pb-4 sm:px-6">{t("discoverLoading")}</p>;
-  if (!collections.length) return <p className="px-4 pb-4 sm:px-6">{t("discoverEmpty")}</p>;
+  if (failed) return <p role="alert" className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{t("discoverError")}</p>;
+  if (!collections) return <p role="status" className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{t("discoverLoading")}</p>;
+  if (!collections.length) return <p className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{t("discoverEmpty")}</p>;
 
   const terms = normalizeSearch(query.trim()).split(/\s+/);
   const matches = collections.filter((collection) => {
@@ -100,7 +100,7 @@ function DiscoverCollections({ country, onSelect }: {
   });
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <label className="relative mx-4 shrink-0 sm:mx-6 md:mx-4">
         <Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <input
@@ -113,7 +113,7 @@ function DiscoverCollections({ country, onSelect }: {
         />
       </label>
       {matches.length ? (
-        <ul className="grid min-h-0 auto-rows-max content-start items-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4 sm:grid-cols-2 sm:px-6 sm:pb-6 md:grid-cols-1 md:px-4">
+        <ul className="grid min-h-0 flex-1 auto-rows-max content-start items-start gap-4 overflow-y-auto overscroll-contain px-4 pb-4 touch-pan-y sm:grid-cols-2 sm:px-6 sm:pb-6 md:grid-cols-1 md:px-4">
           {matches.map((collection) => (
             <CollectionCard
               key={JSON.stringify([collection.kind, collection.region])}
@@ -171,7 +171,11 @@ export function DiscoverControl({
     <aside
       id="discover-sidebar"
       aria-labelledby="discover-sidebar-title"
-      className="grid h-[48dvh] min-h-0 shrink-0 grid-rows-[auto_minmax(0,1fr)] gap-4 border-t border-hairline bg-background shadow-panel md:h-full md:w-[min(36vw,26rem)] md:border-l md:border-t-0"
+      className={`grid min-h-0 shrink-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0 ${
+        path
+          ? "h-[min(72dvh,calc(100dvh-15rem))]"
+          : "h-[min(88dvh,calc(100dvh-4.75rem))]"
+      }`}
     >
       <header className="relative border-b border-hairline px-4 pb-3 pe-14 pt-4 sm:px-6 sm:pe-14 md:px-4 md:pe-14">
         <button

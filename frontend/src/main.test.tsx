@@ -26,7 +26,7 @@ describe("PublicApp", () => {
       "https://highlinescout.com/",
     );
     expect(document.querySelector('meta[property="og:image"]')?.getAttribute("content")).toBe(
-      "https://highlinescout.com/social-card.png",
+      "https://highlinescout.com/social-card.jpg",
     );
     expect(document.querySelector('meta[property="og:image:width"]')?.getAttribute("content")).toBe(
       "1200",

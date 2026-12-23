@@ -83,6 +83,10 @@ export function SeoHead({ page }: SeoHeadProps) {
       name: "twitter:description",
       content: page.description,
     });
+    upsertHeadNode("meta", "twitter-image", {
+      name: "twitter:image",
+      content: SOCIAL_CARD.url,
+    });
 
     for (const [lang, href] of Object.entries(page.alternates)) {
       upsertHeadNode("link", `alternate-${lang}`, { rel: "alternate", hreflang: lang, href });

@@ -26,6 +26,27 @@ describe("seoForPath", () => {
       canonical: "https://highlinescout.com/es/how-it-works",
       lang: "es",
     });
+    expect(seoForPath("/").description).not.toBe(seoForPath("/en/how-it-works").description);
+  });
+
+  it("uses snapshot stats in map and collection descriptions", () => {
+    const map = seoForPath("/map/spain", {
+      name: "Spain", region_count: 12, zone_count: 40, max_exposure_m: 356,
+    });
+    expect(map.title).toContain("12 mapped regions");
+    expect(map.description).toContain("40 ranked scouting zones");
+    expect(map.description).toContain("356 m");
+
+    const collection = seoForPath("/en/map/spain/collections/most-exposed/catalonia", {
+      name: "The most exposed spots in Catalonia",
+      zone_count: 100,
+      max_exposure_m: 356,
+      max_length_m: 300,
+      region_label: "Catalonia",
+    });
+    expect(collection.title).toContain("100 zones");
+    expect(collection.description).toContain("100 ranked highline scouting zones");
+    expect(collection.description).not.toContain("The most exposed spots in Catalonia.");
   });
 
   it("keeps /map/{country} on a self-canonical unlocalized URL", () => {

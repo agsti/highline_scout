@@ -103,6 +103,27 @@ describe("AppShell", () => {
     expect(screen.getByText("floating chrome")).toBeInTheDocument();
   });
 
+  it("overlays the collections sidebar on mobile without taking the map out of flow", () => {
+    render(
+      <I18nProvider>
+        <AppShell
+          map={<div>map area</div>}
+          chrome={<div>floating chrome</div>}
+          sidebar={<div>collections panel</div>}
+        />
+      </I18nProvider>,
+    );
+
+    expect(screen.getByText("collections panel").parentElement).toHaveClass(
+      "absolute",
+      "inset-x-0",
+      "bottom-0",
+      "z-[1100]",
+      "md:static",
+    );
+    expect(screen.getByText("map area").closest("main")?.parentElement).toHaveClass("flex-1");
+  });
+
   it("opens the filter sheet from the filter pill and exposes the localized close label", async () => {
     const user = userEvent.setup();
 

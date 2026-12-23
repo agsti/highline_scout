@@ -619,6 +619,54 @@ describe("MapView", () => {
     expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("flex", "md:flex");
   });
 
+  it("does not refit or recenter the map when a collection view closes", () => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: new URL("https://example.com/map/spain"),
+    });
+    const countryBounds: [number, number, number, number] = [-10, 35, 5, 44];
+    const { rerender } = renderMapView({ countryBounds });
+    expect(leafletMocks.fitBounds).toHaveBeenCalledTimes(1);
+
+    leafletMocks.fitBounds.mockClear();
+    leafletMocks.setView.mockClear();
+    rerender(
+      <I18nProvider>
+        <MapView
+          viewingCollection
+          countryBounds={countryBounds}
+          minLen={20}
+          maxLen={150}
+          minExposure={30}
+          showAnchors
+          restrictionAreaMode="informative"
+          enabledRestrictions={[]}
+          restrictionLayers={[]}
+          onViewportChange={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    rerender(
+      <I18nProvider>
+        <MapView
+          viewingCollection={false}
+          countryBounds={countryBounds}
+          minLen={20}
+          maxLen={150}
+          minExposure={30}
+          showAnchors
+          restrictionAreaMode="informative"
+          enabledRestrictions={[]}
+          restrictionLayers={[]}
+          onViewportChange={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+
+    expect(leafletMocks.fitBounds).not.toHaveBeenCalled();
+    expect(leafletMocks.setView).not.toHaveBeenCalled();
+  });
+
   it("shows a loading spinner over the map while a request is in flight, then hides it", async () => {
     let resolveZones: (value: { type: "FeatureCollection"; features: unknown[] }) => void = () => {};
     apiMocks.fetchZones.mockReturnValue(

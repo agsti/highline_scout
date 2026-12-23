@@ -13,7 +13,11 @@ export function AppShell({ map, chrome, sidebar }: AppShellProps) {
         <main className="absolute inset-0">{map}</main>
         {chrome}
       </div>
-      {sidebar}
+      {sidebar ? (
+        <div className="absolute inset-x-0 bottom-0 z-[1100] md:static md:z-auto">
+          {sidebar}
+        </div>
+      ) : null}
     </div>
   );
 }

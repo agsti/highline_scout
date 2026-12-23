@@ -18,6 +18,7 @@ export function useLeafletMap(options: {
   t: T;
   lang: Lang;
   countryBounds?: [number, number, number, number];
+  viewingCollection?: boolean;
   locationView?: MapViewState;
   onViewportChange: (map: L.Map) => void;
   onViewStateChange?: (view: MapViewState) => void;
@@ -27,6 +28,7 @@ export function useLeafletMap(options: {
   const mapRef = useRef<L.Map | null>(null);
   const locationMarkerRef = useRef<L.Marker | null>(null);
   const callbacksRef = useRef(options);
+  const fittedCountryBoundsRef = useRef<string>();
   const [viewportRevision, setViewportRevision] = useState(0);
 
   callbacksRef.current = options;
@@ -75,9 +77,16 @@ export function useLeafletMap(options: {
       return;
     }
     const bounds = options.countryBounds;
-    if (!bounds || initialViewFromSearch(window.location.search)) return;
+    if (!bounds) return;
+    const boundsKey = bounds.join(",");
+    if (options.viewingCollection || initialViewFromSearch(window.location.search)) {
+      fittedCountryBoundsRef.current = boundsKey;
+      return;
+    }
+    if (fittedCountryBoundsRef.current === boundsKey) return;
+    fittedCountryBoundsRef.current = boundsKey;
     map.fitBounds([[bounds[1], bounds[0]], [bounds[3], bounds[2]]]);
-  }, [options.countryBounds, options.element, options.locationView]);
+  }, [options.countryBounds, options.element, options.locationView, options.viewingCollection]);
 
   useEffect(() => {
     const map = mapRef.current;

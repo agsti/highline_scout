@@ -87,16 +87,20 @@ it("filters localized collection titles and restores the list when search is cle
   await user.click(screen.getByRole("button", { name: "Descubre" }));
   const search = await screen.findByRole("searchbox", { name: "Buscar colecciones" });
   const otherTitle = "The most exposed spots in Aragon";
-  expect(screen.getByRole("button", { name: otherTitle })).toBeVisible();
+  expect(screen.getByRole("link", { name: otherTitle })).toBeVisible();
+  expect(screen.getByRole("link", { name: otherTitle })).toHaveAttribute(
+    "href",
+    "/es/mapa/espana/colecciones/mas-expuestos/aragon",
+  );
 
   await user.type(search, "CATALUNA rios");
-  expect(screen.getByRole("button", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: otherTitle })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Spots cerca de ríos en Cataluña" })).toBeVisible();
+  expect(screen.queryByRole("link", { name: otherTitle })).not.toBeInTheDocument();
 
   await user.type(search, "xyz");
   expect(screen.getByRole("status")).toHaveTextContent("No se han encontrado colecciones.");
   await user.clear(search);
-  expect(screen.getByRole("button", { name: otherTitle })).toBeVisible();
+  expect(screen.getByRole("link", { name: otherTitle })).toBeVisible();
 });
 
 it("keeps the localized collection and its loaded pages open after selecting a zone", async () => {
@@ -191,7 +195,7 @@ it("keeps the localized collection and its loaded pages open after selecting a z
   await user.click(screen.getByRole("button", { name: "Descubre" }));
 
   expect(fetchCollections).toHaveBeenCalledWith("spain", expect.any(AbortSignal));
-  const card = await screen.findByRole("button", { name: "Spots cerca de ríos en Cataluña" });
+  const card = await screen.findByRole("link", { name: "Spots cerca de ríos en Cataluña" });
   const cover = card.querySelector("img");
   expect(cover).toHaveAttribute("src", "/mont-rebei.jpg");
   expect(cover).toHaveAttribute(
@@ -283,7 +287,7 @@ it("numbers filtered exposure zones consecutively across pages", async () => {
     </I18nProvider>,
   );
   await user.click(screen.getByRole("button", { name: "Descubre" }));
-  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  await user.click(await screen.findByRole("link", { name: "Exposure in Catalonia" }));
   const firstZone = await screen.findByRole("button", { name: "Zona 1, Mostrar en el mapa" });
   expect(firstZone).toHaveTextContent(/^1Zona 1/);
 
@@ -353,7 +357,7 @@ it("collapses the mobile zones card from the header and restores it from the pee
     </I18nProvider>,
   );
   await user.click(screen.getByRole("button", { name: "Descubre" }));
-  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  await user.click(await screen.findByRole("link", { name: "Exposure in Catalonia" }));
   const sidebar = await screen.findByRole("complementary", { name: "Exposure in Catalonia" });
   const zone = await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" });
   expect(sidebar).toHaveAttribute("data-peek", "expanded");
@@ -436,7 +440,7 @@ it("preserves the peek state when selecting a zone and expands for a new collect
     </I18nProvider>,
   );
   await user.click(screen.getByRole("button", { name: "Descubre" }));
-  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  await user.click(await screen.findByRole("link", { name: "Exposure in Catalonia" }));
   const sidebar = await screen.findByRole("complementary", { name: "Exposure in Catalonia" });
   await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" });
   swipe(sidebar.querySelector("header")!, 180, 320);
@@ -449,7 +453,7 @@ it("preserves the peek state when selecting a zone and expands for a new collect
   expect(screen.getByText("Montserrat · Hasta 120 m de exposición")).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Expandir panel" }));
-  await user.click(screen.getByRole("button", { name: "Todas las colecciones" }));
+  await user.click(screen.getByRole("link", { name: "Todas las colecciones" }));
   expect(await screen.findByRole("complementary", { name: "Descubre" })).toHaveAttribute("data-peek", "expanded");
 });
 
@@ -486,7 +490,7 @@ it("wraps a long collapsed title without truncating it and keeps the close butto
     </I18nProvider>,
   );
   await user.click(screen.getByRole("button", { name: "Discover" }));
-  await user.click(await screen.findByRole("button", { name: collection.name }));
+  await user.click(await screen.findByRole("link", { name: collection.name }));
   const sidebar = await screen.findByRole("complementary", { name: collection.name });
   await screen.findByRole("button", { name: "Montserrat, Show on map" });
   swipe(sidebar.querySelector("header")!, 180, 320);

@@ -6,6 +6,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useI18n } from "@/lib/i18n";
+import { countryMapPath } from "@/lib/mapPath";
+import { isPlainLeftClick } from "@/lib/spaNavigation";
 import type { CountryEntry } from "@/types/highliner";
 
 interface CountrySelectProps {
@@ -54,7 +56,15 @@ export function CountrySelect({
         <SelectContent className={contentClassName}>
           {countries.map((entry) => (
             <SelectItem key={entry.id} value={entry.id}>
-              {countryLabel(entry)}
+              <a
+                href={countryMapPath(entry.id)}
+                onClick={(event) => {
+                  if (!isPlainLeftClick(event)) return;
+                  event.preventDefault();
+                }}
+              >
+                {countryLabel(entry)}
+              </a>
             </SelectItem>
           ))}
         </SelectContent>

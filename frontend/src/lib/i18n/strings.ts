@@ -150,6 +150,10 @@ export const STRINGS = {
     howItWorksSafety: "Seguretat i límits",
     howItWorksSafetyBody: "Els ancoratges, el terreny, l'accés, els permisos i la idoneïtat s'han de valorar en persona. No assumeixis que un resultat és equipable o segur.",
     howItWorksMapLink: "Explora el mapa",
+    mapHeading: "Mapa d'scouting de highline de {name}",
+    crawlDirectory: "Directori de mapes i col·leccions",
+    crawlCountries: "Mapes per país",
+    crawlCollections: "Col·leccions",
   },
   es: {
     language: "Idioma",
@@ -299,6 +303,10 @@ export const STRINGS = {
     howItWorksSafety: "Seguridad y límites",
     howItWorksSafetyBody: "Los anclajes, el terreno, el acceso, los permisos y la idoneidad deben valorarse en persona. No supongas que un resultado es montable o seguro.",
     howItWorksMapLink: "Explora el mapa",
+    mapHeading: "Mapa de scouting de highline de {name}",
+    crawlDirectory: "Directorio de mapas y colecciones",
+    crawlCountries: "Mapas por país",
+    crawlCollections: "Colecciones",
   },
   en: {
     language: "Language",
@@ -448,6 +456,10 @@ export const STRINGS = {
     howItWorksSafety: "Safety and limitations",
     howItWorksSafetyBody: "Anchors, terrain, access, permissions, and suitability need in-person assessment. Do not assume a result is riggable or safe.",
     howItWorksMapLink: "Explore the map",
+    mapHeading: "{name} highline scouting map",
+    crawlDirectory: "Map and collection directory",
+    crawlCountries: "Country maps",
+    crawlCollections: "Collections",
   },
 } as const;
 

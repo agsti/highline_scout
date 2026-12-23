@@ -4,12 +4,16 @@ interface AppShellProps {
   map: ReactNode;
   chrome: ReactNode;
   sidebar?: ReactNode;
+  heading?: string;
+  directory?: ReactNode;
 }
 
-export function AppShell({ map, chrome, sidebar }: AppShellProps) {
+export function AppShell({ map, chrome, sidebar, heading, directory }: AppShellProps) {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background text-foreground md:flex-row">
       <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        {heading ? <h1 className="sr-only">{heading}</h1> : null}
+        {directory}
         <main className="absolute inset-0">{map}</main>
         {chrome}
       </div>

@@ -437,6 +437,8 @@ def render_public_html(
         return None
     lang, tags = metadata
     document = inject_metadata(index_html.read_text(encoding="utf-8"), lang, tags)
+    from highliner.server.seo_html import apply_route_body
+    document = apply_route_body(document, app, path)
     if not geoapify_key:
         return document
     meta = (

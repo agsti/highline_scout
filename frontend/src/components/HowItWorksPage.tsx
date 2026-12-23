@@ -1,4 +1,6 @@
 import { useI18n } from "@/lib/i18n";
+import { CrawlDirectory } from "./CrawlDirectory";
+import { LanguageSwitcher } from "./LanguageSwitcher";
 
 const STAGE_KEYS = ["howItWorksStageFind", "howItWorksStageFilter", "howItWorksStageScout"] as const;
 
@@ -11,6 +13,7 @@ export function HowItWorksPage() {
       <header className="space-y-3">
         <h1 className="text-3xl font-semibold">{t("howItWorksTitle")}</h1>
         <p className="text-lg text-muted-foreground">{t("howItWorksIntro")}</p>
+        <LanguageSwitcher />
       </header>
 
       <section aria-labelledby="methodology-heading" className="space-y-3">
@@ -35,6 +38,7 @@ export function HowItWorksPage() {
       <a href="/" className="underline underline-offset-4">
         {t("howItWorksMapLink")}
       </a>
+      <CrawlDirectory visible />
     </main>
   );
 }

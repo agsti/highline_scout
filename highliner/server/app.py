@@ -41,15 +41,17 @@ from highliner.server.router import (
     subscribe,
     zones,
 )
+from highliner.server.seo_html import apply_route_body
 
 
 def _frontend_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 
 
-def _methodology_html(index_html: Path, path: str) -> str:
+def _methodology_html(index_html: Path, path: str, app: FastAPI) -> str:
     lang, metadata = seo.methodology_metadata(path)
-    return seo.inject_metadata(index_html.read_text(), lang, metadata)
+    document = seo.inject_metadata(index_html.read_text(), lang, metadata)
+    return apply_route_body(document, app, path)
 
 
 def _geoapify_meta() -> str:
@@ -69,6 +71,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         app.state.collection_connections.close()
         shutdown_telemetry()
+
+
+def _home_html(index_html: Path, app: FastAPI, geoapify_key: str) -> str:
+    document = apply_route_body(
+        index_html.read_text(encoding="utf-8"), app, "/",
+    )
+    if not geoapify_key:
+        return document
+    return document.replace("</head>", f"{_geoapify_meta()}</head>", 1)
 
 
 def _shell_response(index_html: Path, html: str | None) -> Response:
@@ -97,6 +108,13 @@ def _mount_frontend(app: FastAPI) -> None:
             html = seo.render_public_html(
                 index_html, request.app, request.url.path, geoapify_key,
             )
+            if html is None and request.url.path in ("/", "/index.html"):
+                html = _home_html(index_html, request.app, geoapify_key)
+                if geoapify_key:
+                    return HTMLResponse(
+                        html, headers={"Cache-Control": "no-cache"},
+                    )
+                return HTMLResponse(html)
             return _shell_response(index_html, html)
 
         collection_routes = (
@@ -166,7 +184,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         index_html = _frontend_dir() / "index.html"
         if not index_html.is_file():
             raise HTTPException(status_code=404)
-        return HTMLResponse(_methodology_html(index_html, path))
+        return HTMLResponse(_methodology_html(index_html, path, app))
 
     # For SEO: close over each path so a query string cannot alter its
     # canonical metadata.

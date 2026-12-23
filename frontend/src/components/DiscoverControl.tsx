@@ -1,7 +1,8 @@
 import { ArrowLeft, ArrowRight, Mountain, Search, X } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { countedNoun, useI18n } from "@/lib/i18n";
-import type { CollectionPath } from "@/lib/mapPath";
+import { countryMapPath, publicMapPath, type CollectionPath } from "@/lib/mapPath";
+import { isPlainLeftClick } from "@/lib/spaNavigation";
 import { fetchCollections } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
@@ -21,11 +22,12 @@ interface DiscoverControlProps {
 
 interface CollectionCardProps {
   title: string;
+  href: string;
   image: CollectionSummary["image"];
   onSelect: () => void;
 }
 
-function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
+function CollectionCard({ title, href, image, onSelect }: CollectionCardProps) {
   const { t } = useI18n();
   const titleId = useId();
   const [failedUrl, setFailedUrl] = useState<string>();
@@ -33,10 +35,14 @@ function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
 
   return (
     <li className="min-w-0 overflow-hidden rounded-xl border border-hairline bg-card shadow-sm">
-      <button
-        type="button"
+      <a
+        href={href}
         aria-labelledby={titleId}
-        onClick={onSelect}
+        onClick={(event) => {
+          if (!isPlainLeftClick(event)) return;
+          event.preventDefault();
+          onSelect();
+        }}
         className="group relative isolate flex aspect-[16/10] min-h-40 w-full items-end overflow-hidden bg-gradient-to-br from-primary to-ink text-start text-white focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
       >
         {cover ? (
@@ -61,7 +67,7 @@ function CollectionCard({ title, image, onSelect }: CollectionCardProps) {
           <span id={titleId} className="text-lg font-bold leading-tight drop-shadow-sm">{title}</span>
           <ArrowRight aria-hidden="true" className="h-8 w-8 shrink-0 rounded-full border border-white/40 bg-black/25 p-1.5 group-hover:bg-white group-hover:text-primary-deep" />
         </span>
-      </button>
+      </a>
     </li>
   );
 }
@@ -126,6 +132,7 @@ function DiscoverCollections({ country, onSelect, onLoaded }: {
             <CollectionCard
               key={JSON.stringify([collection.kind, collection.region])}
               title={collection.names?.[lang] ?? collection.name}
+              href={publicMapPath(country, collection, lang)}
               image={collection.image}
               onSelect={() => onSelect(collection)}
             />
@@ -292,23 +299,36 @@ export function DiscoverControl({
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
         {path && !peek.peeking && (
-          <button
-            type="button"
+          <a
+            href={countryMapPath(country)}
             data-peek-ignore=""
             autoFocus
-            onClick={() => onNavigate()}
+            onClick={(event) => {
+              if (!isPlainLeftClick(event)) return;
+              event.preventDefault();
+              onNavigate();
+            }}
             className="mb-1 inline-flex min-h-9 items-center gap-2 rounded-md text-sm font-semibold text-primary-deep underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             {t("collectionBack")}
-          </button>
+          </a>
         )}
-        <h2
-          id="discover-sidebar-title"
-          className="min-w-0 break-words text-xl font-bold leading-tight text-primary-deep"
-        >
-          {title}
-        </h2>
+        {path ? (
+          <h1
+            id="discover-sidebar-title"
+            className="min-w-0 break-words text-xl font-bold leading-tight text-primary-deep"
+          >
+            {title}
+          </h1>
+        ) : (
+          <h2
+            id="discover-sidebar-title"
+            className="min-w-0 break-words text-xl font-bold leading-tight text-primary-deep"
+          >
+            {title}
+          </h2>
+        )}
         <p className="mt-1.5 min-w-0 break-words text-sm text-muted-foreground">
           {peek.peeking ? peekSummary : description}
         </p>

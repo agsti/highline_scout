@@ -188,31 +188,46 @@ def _country_entries(data_dir: Path) -> list[Any]:
     return countries_from_index(build_region_index(data_dir))
 
 
-def _snapshot_state(
+def _snapshot_id(
     country_dir: Path, pool: CollectionConnectionPool,
-) -> tuple[str | None, list[sqlite3.Row]]:
+) -> str | None:
     try:
         with pool.connect(country_dir / COLLECTIONS_DB) as db:
             if db is None:
-                return None, []
+                return None
+            snapshot = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
+            return None if snapshot is None else str(snapshot[0])
+    except sqlite3.Error:
+        return None
+
+
+def _collection_rows(
+    country_dir: Path, pool: CollectionConnectionPool,
+) -> list[sqlite3.Row]:
+    try:
+        with pool.connect(country_dir / COLLECTIONS_DB) as db:
+            if db is None:
+                return []
             snapshot = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
             if snapshot is None:
-                return None, []
+                return []
             rows = db.execute(
                 "SELECT kind, region, name, names FROM collection "
                 "ORDER BY kind, region"
             ).fetchall()
-            return str(snapshot[0]), list(rows)
+            return list(rows)
     except sqlite3.Error:
-        return None, []
+        return []
 
 
 def sitemap_cache_key(
     data_dir: Path, pool: CollectionConnectionPool,
+    countries: list[Any] | None = None,
 ) -> tuple[tuple[str, str | None], ...]:
+    entries = _country_entries(data_dir) if countries is None else countries
     return tuple(
-        (entry.id, _snapshot_state(data_dir / entry.id, pool)[0])
-        for entry in _country_entries(data_dir)
+        (entry.id, _snapshot_id(data_dir / entry.id, pool))
+        for entry in entries
     )
 
 
@@ -249,12 +264,21 @@ def _collection_sitemap_entries(country: str, rows: list[sqlite3.Row]) -> list[s
 
 def build_sitemap_xml(
     data_dir: Path, pool: CollectionConnectionPool,
+    countries: list[Any] | None = None,
+    snapshots: dict[str, str | None] | None = None,
 ) -> bytes:
     entries = [_url_xml(f"{CANONICAL_ORIGIN}/")]
     entries.extend(_methodology_sitemap_entries())
-    for entry in _country_entries(data_dir):
+    for entry in _country_entries(data_dir) if countries is None else countries:
         entries.append(_url_xml(_absolute(map_path(entry.id))))
-        _snapshot_id, rows = _snapshot_state(data_dir / entry.id, pool)
+        snapshot_id = (
+            _snapshot_id(data_dir / entry.id, pool)
+            if snapshots is None else snapshots.get(entry.id)
+        )
+        rows = (
+            _collection_rows(data_dir / entry.id, pool)
+            if snapshot_id is not None else []
+        )
         entries.extend(_collection_sitemap_entries(entry.id, rows))
     xml = (
         '<?xml version="1.0" encoding="UTF-8"?>'
@@ -270,12 +294,15 @@ def cached_sitemap_xml(app: FastAPI) -> bytes:
     pool: CollectionConnectionPool = app.state.collection_connections
     lock: Lock = app.state.sitemap_lock
     with lock:
-        key = sitemap_cache_key(data_dir, pool)
+        countries = _country_entries(data_dir)
+        key = sitemap_cache_key(data_dir, pool, countries)
         cached = getattr(app.state, "sitemap_cache", None)
         if cached is not None and cached[0] == key:
             xml: bytes = cached[1]
             return xml
-        xml = build_sitemap_xml(data_dir, pool)
+        xml = build_sitemap_xml(
+            data_dir, pool, countries, dict(key),
+        )
         app.state.sitemap_cache = (key, xml)
         return xml
 
@@ -343,7 +370,7 @@ def _collection_label(
     data_dir: Path, pool: CollectionConnectionPool, parsed: dict[str, str],
 ) -> str:
     lang = parsed["lang"]
-    _snapshot_id, rows = _snapshot_state(data_dir / parsed["country"], pool)
+    rows = _collection_rows(data_dir / parsed["country"], pool)
     for row in rows:
         if row["kind"] == parsed["kind"] and row["region"] == parsed["region"]:
             label = _names_from_row(row).get(lang) or ""

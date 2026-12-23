@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from highliner.etls.collections.snapshot import _SCHEMA
 from highliner.server import app as app_module
+from highliner.server.repositories import collections as collections_repo
 
 _SITEMAP_NS = {
     "sm": "http://www.sitemaps.org/schemas/sitemap/0.9",
@@ -151,6 +152,53 @@ def test_sitemap_cache_invalidates_when_snapshot_or_countries_change(
     _write_country(tmp_path, "france")
     third = client.get("/sitemap.xml").text
     assert "https://highlinescout.com/map/france" in third
+
+
+def _collection_table_queries(queries: list[str]) -> list[str]:
+    return [
+        sql for sql in queries
+        if "FROM collection" in sql and "FROM collection_" not in sql
+    ]
+
+
+def _snapshot_id_queries(queries: list[str]) -> list[str]:
+    return [sql for sql in queries if "FROM snapshot" in sql]
+
+
+def test_sitemap_cache_hit_reads_snapshot_id_without_collection_rows(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    spain = _write_country(tmp_path, "spain")
+    _write_collections(spain, "a" * 64, [(
+        "exposure", "catalonia", "Catalonia", {"en": "Catalonia"},
+    )])
+    france = _write_country(tmp_path, "france", "bretagne")
+    _write_collections(france, "b" * 64, [(
+        "rivers", "bretagne", "Bretagne", {"en": "Bretagne"},
+    )])
+    queries: list[str] = []
+    real_open = collections_repo._open
+
+    def tracking_open(path: Path) -> sqlite3.Connection:
+        db = real_open(path)
+        db.set_trace_callback(queries.append)
+        return db
+
+    monkeypatch.setattr(collections_repo, "_open", tracking_open)
+    client = _client(tmp_path, monkeypatch)
+
+    miss = client.get("/sitemap.xml")
+    assert miss.status_code == 200
+    assert "most-exposed/catalonia" in miss.text
+    assert "near-rivers/brittany" in miss.text
+    miss_collection_queries = _collection_table_queries(queries)
+    assert len(miss_collection_queries) == 2
+
+    queries.clear()
+    hit = client.get("/sitemap.xml")
+    assert hit.status_code == 200
+    assert hit.text == miss.text
+    assert _snapshot_id_queries(queries)
+    assert _collection_table_queries(queries) == []
 
 
 def test_sitemap_escapes_xml_and_encodes_country_ids(

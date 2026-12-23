@@ -268,10 +268,12 @@ def test_map_and_collection_shells_render_route_metadata(
     assert mapped.status_code == 200
     assert '<html lang="en">' in mapped.text
     assert (
-        "<title>Spain &lt;script&gt;&quot; highline scouting map"
+        "<title>Spain &lt;script&gt;&quot; highline map · 1 mapped region"
         " | Highline Scout</title>"
         in mapped.text
     )
+    assert "1 mapped region" in mapped.text
+    assert 'name="description"' in mapped.text
     assert 'rel="canonical" href="https://highlinescout.com/map/spain"' in mapped.text
     for alternate_lang in ("ca", "es", "en", "x-default"):
         assert (
@@ -311,14 +313,11 @@ def test_map_and_collection_shells_render_route_metadata(
     ) in item.text
 
     unknown = client.get("/en/map/missing-land/collections/unknown-kind/nowhere")
-    assert unknown.status_code == 200
+    assert unknown.status_code == 404
+    assert 'name="robots" content="noindex"' in unknown.text
     assert 'rel="canonical" href="https://highlinescout.com/"' not in unknown.text
-    assert "/en/map/missing-land/collections/" in unknown.text
 
     unknown_map = client.get("/map/missing-land")
-    assert unknown_map.status_code == 200
-    assert (
-        'rel="canonical" href="https://highlinescout.com/map/missing-land"'
-        in unknown_map.text
-    )
-    assert 'hreflang="x-default"' in unknown_map.text
+    assert unknown_map.status_code == 404
+    assert 'name="robots" content="noindex"' in unknown_map.text
+    assert "text/html" in unknown_map.headers["content-type"]

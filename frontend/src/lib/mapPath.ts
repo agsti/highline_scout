@@ -5,7 +5,8 @@ import {
   idFromSlug,
   localizedSlug,
   publicCountrySlug,
-  regionSlugs,
+  publicRegionSlug,
+  regionIdFromSlug,
 } from "./placeSlugs";
 
 export interface CollectionPath {
@@ -46,9 +47,7 @@ export function readMapPath(pathname: string): {
         kind: lang
           ? idFromSlug(decodeURIComponent(kind), lang, COLLECTION_SLUGS)
           : decodeURIComponent(kind),
-        region: lang
-          ? idFromSlug(decodeURIComponent(regionSlug), lang, regionSlugs(country))
-          : decodeURIComponent(regionSlug),
+        region: regionIdFromSlug(decodeURIComponent(regionSlug), country, lang),
         itemId: itemId ? decodeURIComponent(itemId) : undefined,
       },
     };
@@ -65,7 +64,7 @@ export function publicMapPath(
     ? [
       lang, map, publicCountrySlug(country, lang), collections,
       localizedSlug(collection.kind, lang, COLLECTION_SLUGS),
-      localizedSlug(collection.region, lang, regionSlugs(country)),
+      publicRegionSlug(collection.region, country, lang),
     ]
     : ["map", publicCountrySlug(country)];
   if (collection?.itemId) segments.push(collection.itemId);

@@ -14,6 +14,7 @@ from highliner.core.collections import COLLECTIONS_DB
 from highliner.core.localized_slugs import LANGS, collection_path, map_path
 from highliner.server import seo
 from highliner.server.repositories.collections import CollectionConnectionPool
+from highliner.server.seo_pages import format_place_id
 
 _ROOT = '<div id="root"></div>'
 _JS_HIDE = (
@@ -175,7 +176,7 @@ def inject_root(document: str, body: str, hide_until_js: bool) -> str:
 
 
 def _country_label(entry: Any) -> str:
-    return str(entry.display_name or seo.format_place_id(entry.id))
+    return str(entry.display_name or format_place_id(entry.id))
 
 
 def _how_it_works_links() -> str:
@@ -308,8 +309,15 @@ def home_body(app: FastAPI) -> str:
     )
 
 
+def _country_display_name(app: FastAPI, country: str) -> str:
+    for entry in seo._country_entries(app.state.data_dir):
+        if entry.id == country:
+            return _country_label(entry)
+    return format_place_id(country)
+
+
 def map_body(app: FastAPI, country: str) -> str:
-    name = seo._country_label(app.state.data_dir, country)
+    name = _country_display_name(app, country)
     rows = seo._collection_rows(
         app.state.data_dir / country, app.state.collection_connections,
     )
@@ -348,7 +356,7 @@ def collection_body(app: FastAPI, parsed: dict[str, str]) -> str:
     name = seo._collection_label(
         app.state.data_dir, app.state.collection_connections, parsed,
     )
-    country_name = seo._country_label(app.state.data_dir, country)
+    country_name = _country_display_name(app, country)
     count, zones = _collection_stats(
         app.state.data_dir / country, app.state.collection_connections,
         parsed["kind"], parsed["region"],
@@ -425,10 +433,10 @@ def route_body(app: FastAPI, path: str) -> tuple[str, bool] | None:
         return home_body(app), True
     if path in seo.METHODOLOGY_PATHS:
         return methodology_body(app, path), False
-    country = seo._parse_map_path(path)
+    country = seo.parse_map_path(path)
     if country is not None:
         return map_body(app, country), True
-    parsed = seo._parse_collection_path(path)
+    parsed = seo.parse_collection_path(path)
     if parsed is None:
         return None
     return collection_body(app, parsed), True

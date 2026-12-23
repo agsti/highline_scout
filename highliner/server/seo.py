@@ -22,10 +22,18 @@ from highliner.core.localized_slugs import (
     id_from_slug,
     load_slugs,
     map_path,
-    region_table,
+    region_id_from_slug,
 )
 from highliner.server.repositories.collections import CollectionConnectionPool
 from highliner.server.router.deps import build_region_index, countries_from_index
+from highliner.server.seo_pages import (
+    HOME_COPY,
+    collection_copy,
+    format_place_id,
+    map_copy,
+    methodology_copy,
+    stats_meta_tag,
+)
 
 # For SEO: the one public origin used in crawler-visible URLs and metadata.
 CANONICAL_ORIGIN = "https://highlinescout.com"
@@ -34,7 +42,7 @@ METHODOLOGY_PATHS = (
     "/ca/how-it-works",
     "/es/how-it-works",
 )
-SOCIAL_CARD = "https://highlinescout.com/social-card.png"
+SOCIAL_CARD = "https://highlinescout.com/social-card.jpg"
 SOCIAL_CARD_ALT = "Highline Scout logo on a forest-green background"
 HEAD_TAG_PATTERN = re.compile(
     r"<title\b[^>]*>.*?</title\s*>|<meta\b[^>]*>|<link\b[^>]*>|"
@@ -50,15 +58,6 @@ _JSON_LD = json.dumps({
     "applicationCategory": "TravelApplication",
     "publisher": {"@type": "Organization", "name": "HighlineScout"},
 }, separators=(",", ":"))
-_MAP_COPY = (
-    "{name} highline scouting map | Highline Scout",
-    "Explore potential highline scouting zones in {name} with Highline Scout.",
-)
-_COLLECTION_DESCRIPTIONS = {
-    "ca": "{name}. Possibles zones de highline per explorar amb Highline Scout.",
-    "es": "{name}. Posibles zonas de highline para explorar con Highline Scout.",
-    "en": "{name}. Potential highline scouting zones to review with Highline Scout.",
-}
 _FALLBACK_COLLECTION_NAMES = {
     "exposure": {
         "ca": "Els spots més exposats de {region}",
@@ -71,11 +70,6 @@ _FALLBACK_COLLECTION_NAMES = {
         "en": "Spots near rivers in {region}",
     },
 }
-
-
-def format_place_id(value: str) -> str:
-    parts = [part for part in re.split(r"[_-]+", value) if part]
-    return " ".join(part[:1].upper() + part[1:] for part in parts) or value
 
 
 def is_seo_tag(tag: str) -> bool:
@@ -148,25 +142,22 @@ def metadata_tags(
         '<meta name="twitter:card" content="summary_large_image">'
         f'<meta name="twitter:title" content="{_attr(title)}">'
         f'<meta name="twitter:description" content="{_attr(description)}">'
+        f'<meta name="twitter:image" content="{SOCIAL_CARD}">'
         f'<script type="application/ld+json">{_JSON_LD}</script>'
     )
 
 
+def home_metadata() -> tuple[str, str]:
+    canonical = f"{CANONICAL_ORIGIN}/"
+    alternates = {lang: canonical for lang in LANGS}
+    alternates["x-default"] = canonical
+    return "en", metadata_tags(
+        HOME_COPY["title"], HOME_COPY["description"], canonical, alternates,
+    )
+
+
 def methodology_metadata(path: str) -> tuple[str, str]:
-    lang, title, description = {
-        "/en/how-it-works": (
-            "en", "How it works | Highline Scout",
-            "Find potential highline spots to scout with Highline Scout.",
-        ),
-        "/ca/how-it-works": (
-            "ca", "Com funciona | Highline Scout",
-            "Descobreix possibles spots de highline per explorar amb Highline Scout.",
-        ),
-        "/es/how-it-works": (
-            "es", "Cómo funciona | Highline Scout",
-            "Descubre posibles spots de highline para explorar con Highline Scout.",
-        ),
-    }[path]
+    lang, title, description = methodology_copy(path)
     canonical = f"{CANONICAL_ORIGIN}{path}"
     alternates = {
         code: f"{CANONICAL_ORIGIN}/{code}/how-it-works" for code in LANGS
@@ -328,7 +319,7 @@ def _parse_collection_path(path: str) -> dict[str, str] | None:
     slugs = load_slugs()
     country = country_id_from_slug(segments[2], lang)
     kind = id_from_slug(segments[4], lang, slugs["collection_slugs"])
-    region = id_from_slug(segments[5], lang, region_table(country))
+    region = region_id_from_slug(segments[5], country, lang)
     parsed = {
         "lang": lang, "country": country, "kind": kind, "region": region,
     }
@@ -337,7 +328,7 @@ def _parse_collection_path(path: str) -> dict[str, str] | None:
     return parsed
 
 
-def _parse_map_path(path: str) -> str | None:
+def parse_map_path(path: str) -> str | None:
     segments = [decode_segment(part) for part in path.strip("/").split("/") if part]
     if (len(segments) == 2 and segments[0] == "map"
             and _COUNTRY_RE.fullmatch(segments[1])):
@@ -345,11 +336,29 @@ def _parse_map_path(path: str) -> str | None:
     return None
 
 
-def _country_label(data_dir: Path, country: str) -> str:
-    for entry in _country_entries(data_dir):
-        if entry.id == country:
-            return entry.display_name or format_place_id(country)
-    return format_place_id(country)
+def parse_collection_path(path: str) -> dict[str, str] | None:
+    parsed = _parse_collection_path(path)
+    if parsed is not None:
+        return parsed
+    return _parse_unlocalized_collection_path(path)
+
+
+def _parse_unlocalized_collection_path(path: str) -> dict[str, str] | None:
+    segments = [decode_segment(part) for part in path.strip("/").split("/") if part]
+    if len(segments) not in (5, 6) or segments[0] != "map":
+        return None
+    if segments[2] != "collections" or not _COUNTRY_RE.fullmatch(segments[1]):
+        return None
+    country = country_id_from_slug(segments[1])
+    parsed = {
+        "lang": "en",
+        "country": country,
+        "kind": segments[3],
+        "region": region_id_from_slug(segments[4], country),
+    }
+    if len(segments) == 6:
+        parsed["item_id"] = segments[5]
+    return parsed
 
 
 def _names_from_row(row: sqlite3.Row) -> dict[str, str]:
@@ -389,23 +398,27 @@ def _collection_label(
     return _fallback_collection_name(parsed["kind"], parsed["region"], lang)
 
 
-def map_page_metadata(app: FastAPI, country: str) -> tuple[str, str]:
-    name = _country_label(app.state.data_dir, country)
-    title, description = (part.format(name=name) for part in _MAP_COPY)
+def map_page_metadata(app: FastAPI, country: str) -> tuple[str, str, dict[str, Any]]:
+    title, description, stats = map_copy(
+        app.state.data_dir, app.state.collection_connections, country,
+    )
     path = map_path(country)
     canonical = _absolute(path)
     return "en", metadata_tags(
         title, description, canonical, _self_alternates(path),
-    )
+    ), stats
 
 
-def collection_page_metadata(app: FastAPI, parsed: dict[str, str]) -> tuple[str, str]:
+def collection_page_metadata(
+    app: FastAPI, parsed: dict[str, str],
+) -> tuple[str, str, dict[str, Any]]:
     lang = parsed["lang"]
     name = _collection_label(
         app.state.data_dir, app.state.collection_connections, parsed,
     )
-    title = f"{name} | Highline Scout"
-    description = _COLLECTION_DESCRIPTIONS[lang].format(name=name)
+    title, description, stats = collection_copy(
+        app.state.data_dir, app.state.collection_connections, parsed, name,
+    )
     paths = {
         code: collection_path(
             code, parsed["country"], parsed["kind"], parsed["region"],
@@ -416,14 +429,14 @@ def collection_page_metadata(app: FastAPI, parsed: dict[str, str]) -> tuple[str,
     canonical = _absolute(paths[lang])
     return lang, metadata_tags(
         title, description, canonical, _hreflang_links(paths),
-    )
+    ), stats
 
 
-def route_metadata(app: FastAPI, path: str) -> tuple[str, str] | None:
-    country = _parse_map_path(path)
+def route_metadata(app: FastAPI, path: str) -> tuple[str, str, dict[str, Any]] | None:
+    country = parse_map_path(path)
     if country is not None:
         return map_page_metadata(app, country)
-    parsed = _parse_collection_path(path)
+    parsed = parse_collection_path(path)
     if parsed is None:
         return None
     return collection_page_metadata(app, parsed)
@@ -435,8 +448,10 @@ def render_public_html(
     metadata = route_metadata(app, path)
     if metadata is None:
         return None
-    lang, tags = metadata
-    document = inject_metadata(index_html.read_text(encoding="utf-8"), lang, tags)
+    lang, tags, stats = metadata
+    document = inject_metadata(
+        index_html.read_text(encoding="utf-8"), lang, tags + stats_meta_tag(stats),
+    )
     from highliner.server.seo_html import apply_route_body
     document = apply_route_body(document, app, path)
     if not geoapify_key:

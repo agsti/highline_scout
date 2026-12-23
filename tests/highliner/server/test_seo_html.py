@@ -141,6 +141,9 @@ def test_public_html_includes_semantic_crawlable_content(
 
     home = client.get("/")
     assert home.status_code == 200
+    assert home.headers["cache-control"] == "no-cache"
+    assert "https://highlinescout.com/social-card.jpg" in home.text
+    assert "social-card.png" not in home.text
     assert "<h1>Highline Scout</h1>" in home.text
     assert "potential highline spots to scout" in home.text
     assert 'href="/ca/how-it-works"' in home.text
@@ -226,3 +229,48 @@ def test_sitemap_country_and_collection_urls_are_internally_linked(
                 pending.append(href)
     missing = sorted(wanted - found)
     assert missing == []
+
+
+def test_ssr_links_use_canonical_hyphenated_slugs(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    country = _write_country(tmp_path, "french_polynesia", "bora_bora")
+    _write_collections(country, "c" * 64, [(
+        "exposure", "bora_bora", "Bora Bora",
+        {"en": "The most exposed spots in Bora Bora"},
+    )])
+    client = _client(tmp_path, monkeypatch)
+
+    home = client.get("/").text
+    assert 'href="/map/french-polynesia"' in home
+    assert 'href="/map/french_polynesia"' not in home
+    assert (
+        'href="/en/map/french-polynesia/collections/most-exposed/bora-bora"'
+        in home
+    )
+    assert "bora_bora" not in home
+    assert 'href="/map/french-polynesia/"' not in home
+
+    mapped = client.get("/map/french-polynesia")
+    assert mapped.status_code == 200
+    assert mapped.headers["cache-control"] == "no-cache"
+    assert (
+        'href="/en/map/french-polynesia/collections/most-exposed/bora-bora"'
+        in mapped.text
+    )
+
+
+def test_missing_public_pages_stay_noindex_404_without_ssr_body(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _seed(tmp_path)
+    client = _client(tmp_path, monkeypatch)
+    for path in (
+        "/map/missing-land",
+        "/en/map/spain/collections/most-exposed/not-a-region",
+    ):
+        response = client.get(path)
+        assert response.status_code == 404
+        assert response.headers["cache-control"] == "no-cache"
+        assert 'name="robots" content="noindex"' in response.text
+        assert "<h1>Highline Scout</h1>" not in response.text
+        assert "highline scouting map" not in response.text
+        assert 'id="root"><div class="ssr-fallback"' not in response.text

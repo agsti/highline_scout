@@ -95,6 +95,8 @@ min_confidence = 60
 # convention reads as dead. Each entry below is called, just not by our code.
 ignore_decorators = [
     "@router.*",          # FastAPI dispatches route handlers by decorator
+    "@app.middleware",    # Starlette registers HTTP middleware by decorator
+    "@app.exception_handler",  # FastAPI registers exception handlers by decorator
     "@field_validator",   # pydantic calls field validators during model parsing
 ]
 ignore_names = [

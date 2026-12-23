@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 const apiOrigin = process.env.HIGHLINER_API_ORIGIN ?? "http://127.0.0.1:8000";
+const repoRoot = path.resolve(__dirname, "..");
 
 export default defineConfig({
   plugins: [react()],
@@ -13,6 +14,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    fs: { allow: [repoRoot] },
     proxy: {
       "/countries": apiOrigin,
       "/regions": apiOrigin,

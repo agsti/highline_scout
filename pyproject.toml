@@ -46,6 +46,9 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["highliner*"]
 
+[tool.setuptools.package-data]
+highliner = ["core/localized_slugs.json"]
+
 [tool.coverage.run]
 branch = true
 source = ["highliner", "scripts"]

@@ -1,4 +1,5 @@
 import { LANGS, type Lang } from "./i18n/strings";
+import localizedSlugs from "../../../highliner/core/localized_slugs.json";
 import { COUNTRY_SLUGS, idFromSlug, localizedSlug, regionSlugs } from "./placeSlugs";
 
 export interface CollectionPath {
@@ -7,17 +8,14 @@ export interface CollectionPath {
   itemId?: string;
 }
 
-const ROUTES = {
-  ca: ["mapa", "colleccions"],
-  es: ["mapa", "colecciones"],
-  en: ["map", "collections"],
-} as const;
+export const ROUTES = localizedSlugs.routes as unknown as Record<
+  Lang, readonly [string, string]
+>;
 
 // Localized URL segments map back to the collection kinds used by the API.
-const COLLECTION_SLUGS = {
-  exposure: ["mes-exposats", "mas-expuestos", "most-exposed"],
-  rivers: ["prop-de-rius", "cerca-de-rios", "near-rivers"],
-} as const;
+export const COLLECTION_SLUGS = localizedSlugs.collection_slugs as unknown as Readonly<
+  Record<string, readonly [string, string, string]>
+>;
 
 export function readMapPath(pathname: string): {
   country?: string;

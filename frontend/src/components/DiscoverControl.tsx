@@ -3,8 +3,10 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import type { CollectionPath } from "@/lib/mapPath";
 import { fetchCollections } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { CollectionItem, CollectionSummary, RestrictionLayerMeta } from "@/types/highliner";
 import { CollectionItems } from "./CollectionItems";
+import { useMobilePeek } from "./useMobilePeek";
 
 interface DiscoverControlProps {
   country: string;
@@ -14,6 +16,7 @@ interface DiscoverControlProps {
   restrictionLayers?: RestrictionLayerMeta[];
   excludedLayers?: string[];
   onSelect: (item: CollectionItem | undefined) => void;
+  onPeekChange?: (peeking: boolean) => void;
 }
 
 interface CollectionCardProps {
@@ -67,9 +70,10 @@ function normalizeSearch(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-function DiscoverCollections({ country, onSelect }: {
+function DiscoverCollections({ country, onSelect, onLoaded }: {
   country: string;
   onSelect: (collection: CollectionSummary) => void;
+  onLoaded?: (count: number, ready: boolean) => void;
 }) {
   const { lang, t } = useI18n();
   const [collections, setCollections] = useState<CollectionSummary[]>();
@@ -88,6 +92,10 @@ function DiscoverCollections({ country, onSelect }: {
     );
     return () => controller.abort();
   }, [country]);
+
+  useEffect(() => {
+    onLoaded?.(collections?.length ?? 0, Boolean(collections) && !failed);
+  }, [collections, failed, onLoaded]);
 
   if (failed) return <p role="alert" className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{t("discoverError")}</p>;
   if (!collections) return <p role="status" className="min-h-0 overflow-y-auto px-4 pb-4 sm:px-6">{t("discoverLoading")}</p>;
@@ -152,43 +160,128 @@ export function DiscoverTrigger({ open, onToggle }: { open: boolean; onToggle: (
   );
 }
 
+function selectedZoneLabel(
+  item: CollectionItem,
+  kind: string | undefined,
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  const zoneName = item.enrichment?.name;
+  if (kind === "rivers" && item.zone.properties.river_name) {
+    return zoneName ?? item.zone.properties.river_name;
+  }
+  return zoneName || t("collectionZone", { position: item.position });
+}
+
 export function DiscoverControl({
   country, onClose, onSelect, path, onNavigate, restrictionLayers, excludedLayers = [],
+  onPeekChange,
 }: DiscoverControlProps) {
   const { lang, t } = useI18n();
   const [selection, setSelection] = useState<{ country: string; collection: CollectionSummary }>();
+  const [selectedItem, setSelectedItem] = useState<CollectionItem>();
+  const [loadedCount, setLoadedCount] = useState(0);
+  const [loadedReady, setLoadedReady] = useState(false);
   const summary = selection?.country === country ? selection.collection : undefined;
   const collection = summary?.kind === path?.kind && summary?.region === path?.region
     ? summary : undefined;
   const kind = path?.kind;
   const region = path?.region;
+  const peekResetKey = JSON.stringify([country, kind ?? "", region ?? ""]);
+  const peek = useMobilePeek(peekResetKey);
   const setSummary = useCallback((summary: CollectionSummary) => {
     setSelection({ country, collection: summary });
   }, [country]);
+  const handleLoaded = useCallback((count: number, ready: boolean) => {
+    setLoadedCount(count);
+    setLoadedReady(ready);
+  }, []);
+  const handleSelect = useCallback((item: CollectionItem | undefined) => {
+    setSelectedItem(item);
+    onSelect(item);
+  }, [onSelect]);
   const exclusion = [...excludedLayers].sort().join(",");
+  const title = collection?.names?.[lang] ?? collection?.name ?? t("discover");
+  const description = t(kind === "rivers" ? "collectionRiverDescription"
+    : path ? "collectionDescription" : "discoverDescription");
+  const peekSummary = path
+    ? (selectedItem && path.itemId === selectedItem.id
+      ? `${selectedZoneLabel(selectedItem, kind, t)} · ${t("collectionExposure", {
+        height: Math.round(selectedItem.zone.properties.height_max).toLocaleString(lang),
+      })}`
+      : [description, loadedReady ? t("zonesCount", { n: loadedCount }) : t("collectionLoading")]
+        .join(" · "))
+    : [description, loadedReady ? t("discoverCollectionsCount", { n: loadedCount }) : t("discoverLoading")]
+      .join(" · ");
+
+  useEffect(() => {
+    onPeekChange?.(peek.peeking);
+    return () => onPeekChange?.(false);
+  }, [onPeekChange, peek.peeking]);
+
+  useEffect(() => {
+    setLoadedCount(0);
+    setLoadedReady(false);
+  }, [country, path?.kind, path?.region]);
+
+  useEffect(() => {
+    if (!path?.itemId) setSelectedItem(undefined);
+  }, [path?.itemId]);
 
   return (
     <aside
       id="discover-sidebar"
+      ref={peek.sheetRef}
       aria-labelledby="discover-sidebar-title"
-      className={`grid min-h-0 shrink-0 grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0 ${
-        path
+      data-peek={peek.peeking ? "collapsed" : "expanded"}
+      style={peek.dragHeight ? { height: `${peek.dragHeight}px` } : undefined}
+      className={cn(
+        "grid min-h-0 shrink-0 overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0",
+        peek.peeking
+          ? "h-[calc(8.5rem+env(safe-area-inset-bottom))] grid-rows-[auto] gap-0"
+          : "grid-rows-[auto_minmax(0,1fr)] gap-4",
+        !peek.peeking && (path
           ? "h-[min(72dvh,calc(100dvh-15rem))]"
-          : "h-[min(88dvh,calc(100dvh-4.75rem))]"
-      }`}
+          : "h-[min(88dvh,calc(100dvh-4.75rem))]"),
+        peek.dragHeight ? "motion-safe:transition-none" : "motion-safe:transition-[height] motion-safe:duration-200 motion-safe:ease-out",
+      )}
     >
-      <header className="relative border-b border-hairline px-4 pb-3 pe-14 pt-4 sm:px-6 sm:pe-14 md:px-4 md:pe-14">
+      <header
+        className={cn(
+          "relative border-b border-hairline px-4 pe-14 sm:px-6 sm:pe-14 md:px-4 md:pe-14 md:pt-4",
+          peek.peeking ? "pb-3 pt-1" : "pb-3 pt-4",
+          peek.mobile && "touch-none select-none",
+        )}
+        {...peek.headerHandlers}
+        onClick={() => {
+          if (peek.peeking) peek.expandIfCollapsed();
+        }}
+      >
         <button
           type="button"
+          aria-label={peek.peeking ? t("panelExpand") : t("panelMinimize")}
+          aria-expanded={!peek.peeking}
+          aria-controls="discover-sidebar"
+          onClick={(event) => {
+            event.stopPropagation();
+            peek.toggle();
+          }}
+          className="mx-auto mb-1 flex min-h-11 w-full max-w-none items-center justify-center md:hidden"
+        >
+          <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-muted-foreground/40" />
+        </button>
+        <button
+          type="button"
+          data-peek-ignore=""
           aria-label={t("close")}
           onClick={onClose}
           className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
-        {path && (
+        {path && !peek.peeking && (
           <button
             type="button"
+            data-peek-ignore=""
             autoFocus
             onClick={() => onNavigate()}
             className="mb-1 inline-flex min-h-9 items-center gap-2 rounded-md text-sm font-semibold text-primary-deep underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
@@ -197,37 +290,46 @@ export function DiscoverControl({
             {t("collectionBack")}
           </button>
         )}
-        <h2 id="discover-sidebar-title" className="text-xl font-bold leading-tight text-primary-deep">
-          {collection?.names?.[lang] ?? collection?.name ?? t("discover")}
+        <h2
+          id="discover-sidebar-title"
+          className={cn(
+            "text-xl font-bold leading-tight text-primary-deep",
+            peek.peeking && "truncate",
+          )}
+        >
+          {title}
         </h2>
-        <p className="mt-1.5 text-sm text-muted-foreground">
-          {t(kind === "rivers" ? "collectionRiverDescription"
-            : path ? "collectionDescription" : "discoverDescription")}
+        <p className={cn("mt-1.5 text-sm text-muted-foreground", peek.peeking && "truncate")}>
+          {peek.peeking ? peekSummary : description}
         </p>
       </header>
-      {kind && region ? (
-        <CollectionItems
-          key={JSON.stringify([country, kind, region, exclusion])}
-          country={country}
-          kind={kind}
-          region={region}
-          itemId={path?.itemId}
-          onSummary={setSummary}
-          onNavigate={(itemId) => onNavigate({ kind, region, itemId })}
-          restrictionLayers={restrictionLayers}
-          exclusion={exclusion}
-          onSelect={onSelect}
-        />
-      ) : (
-        <DiscoverCollections
-          key={country}
-          country={country}
-          onSelect={(nextCollection) => {
-            setSelection({ country, collection: nextCollection });
-            onNavigate({ kind: nextCollection.kind, region: nextCollection.region });
-          }}
-        />
-      )}
+      <div className={cn("h-full min-h-0 overflow-hidden", peek.peeking && "max-md:hidden")}>
+        {kind && region ? (
+          <CollectionItems
+            key={JSON.stringify([country, kind, region, exclusion])}
+            country={country}
+            kind={kind}
+            region={region}
+            itemId={path?.itemId}
+            onSummary={setSummary}
+            onNavigate={(itemId) => onNavigate({ kind, region, itemId })}
+            restrictionLayers={restrictionLayers}
+            exclusion={exclusion}
+            onSelect={handleSelect}
+            onLoaded={handleLoaded}
+          />
+        ) : (
+          <DiscoverCollections
+            key={country}
+            country={country}
+            onLoaded={handleLoaded}
+            onSelect={(nextCollection) => {
+              setSelection({ country, collection: nextCollection });
+              onNavigate({ kind: nextCollection.kind, region: nextCollection.region });
+            }}
+          />
+        )}
+      </div>
     </aside>
   );
 }

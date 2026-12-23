@@ -31,10 +31,12 @@ interface CollectionItemsProps {
   restrictionLayers?: RestrictionLayerMeta[];
   exclusion: string;
   onSelect: (item: CollectionItem | undefined) => void;
+  onLoaded?: (count: number, ready: boolean) => void;
 }
 
 export function CollectionItems({
   country, kind, region, itemId, onSummary, onNavigate, onSelect, restrictionLayers, exclusion,
+  onLoaded,
 }: CollectionItemsProps) {
   const { lang, t } = useI18n();
   const restrictionId = useId();
@@ -75,6 +77,12 @@ export function CollectionItems({
   const listedItem = items.find((item) => item.id === itemId);
   const externalItem = linkedItem?.id === itemId ? linkedItem : undefined;
   const selectedItem = listedItem ?? externalItem;
+  const pinnedItem = listedItem ? undefined : externalItem;
+  const visibleItems = pinnedItem ? [pinnedItem, ...items] : items;
+
+  useEffect(() => {
+    onLoaded?.(visibleItems.length, status === "ready");
+  }, [onLoaded, status, visibleItems.length]);
 
   useEffect(() => {
     if (!itemId || selectedItem) return;
@@ -102,8 +110,6 @@ export function CollectionItems({
   }
 
   const isRiverCollection = kind === "rivers";
-  const pinnedItem = listedItem ? undefined : externalItem;
-  const visibleItems = pinnedItem ? [pinnedItem, ...items] : items;
   const riverSource = visibleItems.find(({ zone }) => zone.properties.river_source)
     ?.zone.properties.river_source;
   const waterFeatures = visibleItems.flatMap(({ zone }) => zone.properties.related_features?.features ?? []);

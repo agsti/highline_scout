@@ -175,6 +175,7 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
         collectionPath={props?.collectionPath}
         onNavigateCollection={props?.onNavigateCollection}
         discoverOpen={props?.discoverOpen}
+        discoverPeek={props?.discoverPeek}
         onFindMe={props?.onFindMe}
         selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
@@ -611,6 +612,12 @@ describe("MapView", () => {
     renderMapView({ discoverOpen: true });
 
     expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("hidden", "md:flex");
+  });
+
+  it("shows the mobile zoom controls when the collections panel is peeked", () => {
+    renderMapView({ discoverOpen: true, discoverPeek: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("flex", "md:flex");
   });
 
   it("keeps the mobile zoom controls while a collection is open", () => {

@@ -27,3 +27,21 @@ export function idFromSlug(slug: string, lang: Lang, slugs?: PlaceSlugs): string
   if (!slugs || Object.prototype.hasOwnProperty.call(slugs, slug)) return slug;
   return Object.keys(slugs).find((id) => slugs[id][INDEX[lang]] === slug) ?? slug;
 }
+
+// Public map URLs use hyphenated country slugs; internal IDs keep underscores.
+export function publicCountrySlug(id: string, lang?: Lang): string {
+  if (Object.prototype.hasOwnProperty.call(COUNTRY_SLUGS, id)) {
+    return COUNTRY_SLUGS[id][INDEX[lang ?? "en"]];
+  }
+  return id.replace(/_/g, "-");
+}
+
+export function countryIdFromSlug(slug: string, lang?: Lang): string {
+  if (Object.prototype.hasOwnProperty.call(COUNTRY_SLUGS, slug)) return slug;
+  const lookupLang = lang ?? "en";
+  const found = Object.keys(COUNTRY_SLUGS).find(
+    (id) => COUNTRY_SLUGS[id][INDEX[lookupLang]] === slug,
+  );
+  if (found) return found;
+  return slug.includes("_") ? slug : slug.replace(/-/g, "_");
+}

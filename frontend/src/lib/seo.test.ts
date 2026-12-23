@@ -29,12 +29,23 @@ describe("seoForPath", () => {
   });
 
   it("keeps /map/{country} on a self-canonical unlocalized URL", () => {
-    const page = seoForPath("/map/united_kingdom");
-    expect(page.canonical).toBe("https://highlinescout.com/map/united_kingdom");
+    const page = seoForPath("/map/united-kingdom");
+    expect(page.canonical).toBe("https://highlinescout.com/map/united-kingdom");
     expect(page.lang).toBe("en");
     expect(page.title).toContain("United Kingdom");
-    expect(page.alternates.en).toBe(page.canonical);
+    expect(page.alternates).toEqual({
+      ca: page.canonical,
+      es: page.canonical,
+      en: page.canonical,
+      "x-default": page.canonical,
+    });
     expect(page.canonical).not.toBe("https://highlinescout.com");
+  });
+
+  it("canonicalizes legacy underscore /map/{country} URLs to hyphenated slugs", () => {
+    const page = seoForPath("/map/united_kingdom");
+    expect(page.canonical).toBe("https://highlinescout.com/map/united-kingdom");
+    expect(page.alternates["x-default"]).toBe(page.canonical);
   });
 
   it.each([

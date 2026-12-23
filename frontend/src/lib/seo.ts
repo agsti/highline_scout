@@ -6,7 +6,7 @@ import {
   readMapPath,
   type CollectionPath,
 } from "./mapPath";
-import { COUNTRY_SLUGS, localizedSlug, regionSlugs } from "./placeSlugs";
+import { localizedSlug, publicCountrySlug, regionSlugs } from "./placeSlugs";
 
 // For SEO: use one canonical production origin in all browser-side metadata.
 const ORIGIN = "https://highlinescout.com";
@@ -117,7 +117,7 @@ function collectionPathname(
   const segments = [
     lang,
     map,
-    localizedSlug(country, lang, COUNTRY_SLUGS),
+    publicCountrySlug(country, lang),
     collections,
     localizedSlug(collection.kind, lang, COLLECTION_SLUGS),
     localizedSlug(collection.region, lang, regionSlugs(country)),
@@ -127,7 +127,7 @@ function collectionPathname(
 }
 
 function mapPage(country: string): SeoPage {
-  const canonical = `${ORIGIN}/map/${encodeURIComponent(country)}`;
+  const canonical = `${ORIGIN}/map/${encodeURIComponent(publicCountrySlug(country))}`;
   const name = formatPlaceId(country);
   return {
     title: interpolate(MAP_COPY.title, { name }),

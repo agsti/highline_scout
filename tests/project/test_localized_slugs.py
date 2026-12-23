@@ -1,7 +1,15 @@
 import json
 from pathlib import Path
 
-from highliner.core.localized_slugs import SLUGS_PATH, collection_path, load_slugs
+from highliner.core.localized_slugs import (
+    SLUGS_PATH,
+    canonical_country_path,
+    collection_path,
+    country_id_from_slug,
+    load_slugs,
+    map_path,
+    public_country_slug,
+)
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -35,3 +43,35 @@ def test_docker_build_copies_shared_slugs_into_frontend_and_runtime() -> None:
     assert collection_path("en", "spain", "exposure", "catalonia") == (
         "/en/map/spain/collections/most-exposed/catalonia"
     )
+
+
+def test_public_country_slugs_round_trip_listed_and_unlisted_ids() -> None:
+    cases = (
+        ("united_kingdom", "united-kingdom"),
+        ("united_states", "united-states"),
+        ("french_polynesia", "french-polynesia"),
+        ("new_country", "new-country"),
+        ("canada", "canada"),
+    )
+    for country_id, slug in cases:
+        assert public_country_slug(country_id) == slug
+        assert country_id_from_slug(slug) == country_id
+        assert country_id_from_slug(country_id) == country_id
+        assert map_path(country_id) == f"/map/{slug}"
+        assert canonical_country_path(f"/map/{country_id}") == f"/map/{slug}"
+        assert canonical_country_path(f"/map/{slug}") == f"/map/{slug}"
+
+    assert public_country_slug("united_kingdom", "ca") == "regne-unit"
+    assert country_id_from_slug("regne-unit", "ca") == "united_kingdom"
+    assert collection_path("en", "united_kingdom", "exposure", "england") == (
+        "/en/map/united-kingdom/collections/most-exposed/england"
+    )
+    assert collection_path("en", "new_country", "exposure", "north") == (
+        "/en/map/new-country/collections/most-exposed/north"
+    )
+    assert canonical_country_path(
+        "/en/map/united_kingdom/collections/most-exposed/england"
+    ) == "/en/map/united-kingdom/collections/most-exposed/england"
+    assert canonical_country_path(
+        "/ca/mapa/united_kingdom/colleccions/mes-exposats/england"
+    ) == "/ca/mapa/regne-unit/colleccions/mes-exposats/england"

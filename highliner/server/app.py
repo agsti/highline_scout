@@ -7,11 +7,18 @@ from threading import Lock
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 
 from highliner.core import config
+from highliner.core.localized_slugs import canonical_country_path
 from highliner.core.telemetry import (
     SlowRequestMiddleware,
     api_paths,
@@ -81,6 +88,11 @@ def _mount_frontend(app: FastAPI) -> None:
     index_html = frontend_dir / "index.html"
     if index_html.is_file():
         def map_shell(request: Request) -> Response:
+            canonical = canonical_country_path(request.url.path)
+            if canonical != request.url.path:
+                return RedirectResponse(
+                    str(request.url.replace(path=canonical)), status_code=301,
+                )
             geoapify_key = os.getenv("VITE_GEOAPIFY_API_KEY", "").strip()
             html = seo.render_public_html(
                 index_html, request.app, request.url.path, geoapify_key,

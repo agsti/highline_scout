@@ -102,4 +102,24 @@ describe("MapContextMenu", () => {
       "https://example.com/map/france?lat=41.50000&lng=1.90000&z=13",
     );
   });
+
+  it("copies a hyphenated country map URL from a collection page", async () => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: new URL(
+        "https://example.com/en/map/united-kingdom/collections/most-exposed/england/zone-1",
+      ),
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    await copyViewportLink(51.5, -0.1, 8, t);
+
+    expect(writeText).toHaveBeenCalledWith(
+      "https://example.com/map/united-kingdom?lat=51.50000&lng=-0.10000&z=8",
+    );
+  });
 });

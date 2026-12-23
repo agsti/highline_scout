@@ -88,6 +88,21 @@ def test_sitemap_includes_maps_and_localized_collections(
     assert "https://highlinescout.com/en/how-it-works" in locs
     assert "https://highlinescout.com/map/spain" in locs
     assert "https://highlinescout.com/map/france" in locs
+    spain_map = next(
+        node for node in root.findall("sm:url", _SITEMAP_NS)
+        if (loc := node.find("sm:loc", _SITEMAP_NS)) is not None
+        and loc.text == "https://highlinescout.com/map/spain"
+    )
+    spain_hrefs = {
+        link.get("hreflang"): link.get("href")
+        for link in spain_map.findall("xhtml:link", _SITEMAP_NS)
+    }
+    assert spain_hrefs == {
+        "ca": "https://highlinescout.com/map/spain",
+        "es": "https://highlinescout.com/map/spain",
+        "en": "https://highlinescout.com/map/spain",
+        "x-default": "https://highlinescout.com/map/spain",
+    }
     catalonia = (
         "https://highlinescout.com/ca/mapa/espanya/colleccions/"
         "mes-exposats/catalunya"
@@ -211,7 +226,8 @@ def test_sitemap_escapes_xml_and_encodes_country_ids(
     client = _client(tmp_path, monkeypatch)
     xml = client.get("/sitemap.xml").text
     _parse_sitemap(xml)
-    assert "https://highlinescout.com/map/united_kingdom" in xml
+    assert "https://highlinescout.com/map/united-kingdom" in xml
+    assert "https://highlinescout.com/map/united_kingdom" not in xml
     assert "England <spots>" not in xml
     assert (
         "https://highlinescout.com/en/map/united-kingdom/collections/"
@@ -257,7 +273,11 @@ def test_map_and_collection_shells_render_route_metadata(
         in mapped.text
     )
     assert 'rel="canonical" href="https://highlinescout.com/map/spain"' in mapped.text
-    assert 'hreflang="ca"' not in mapped.text
+    for alternate_lang in ("ca", "es", "en", "x-default"):
+        assert (
+            f'<link rel="alternate" hreflang="{alternate_lang}" '
+            'href="https://highlinescout.com/map/spain">'
+        ) in mapped.text
     assert 'name="highliner-geoapify-key" content="geo-key"' in mapped.text
     assert 'property="og:image"' in mapped.text
     assert 'name="twitter:card"' in mapped.text
@@ -295,9 +315,10 @@ def test_map_and_collection_shells_render_route_metadata(
     assert 'rel="canonical" href="https://highlinescout.com/"' not in unknown.text
     assert "/en/map/missing-land/collections/" in unknown.text
 
-    unknown_map = client.get("/map/missing_land")
+    unknown_map = client.get("/map/missing-land")
     assert unknown_map.status_code == 200
     assert (
-        'rel="canonical" href="https://highlinescout.com/map/missing_land"'
+        'rel="canonical" href="https://highlinescout.com/map/missing-land"'
         in unknown_map.text
     )
+    assert 'hreflang="x-default"' in unknown_map.text

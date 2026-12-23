@@ -17,6 +17,7 @@ from highliner.core.collections import COLLECTIONS_DB
 from highliner.core.localized_slugs import (
     LANGS,
     collection_path,
+    country_id_from_slug,
     decode_segment,
     id_from_slug,
     load_slugs,
@@ -184,6 +185,14 @@ def _hreflang_links(paths: dict[str, str]) -> dict[str, str]:
     return alternates
 
 
+def _self_alternates(path: str) -> dict[str, str]:
+    # Unlocalized pages serve every UI language from one URL.
+    url = _absolute(path)
+    alternates = {lang: url for lang in LANGS}
+    alternates["x-default"] = url
+    return alternates
+
+
 def _country_entries(data_dir: Path) -> list[Any]:
     return countries_from_index(build_region_index(data_dir))
 
@@ -270,7 +279,8 @@ def build_sitemap_xml(
     entries = [_url_xml(f"{CANONICAL_ORIGIN}/")]
     entries.extend(_methodology_sitemap_entries())
     for entry in _country_entries(data_dir) if countries is None else countries:
-        entries.append(_url_xml(_absolute(map_path(entry.id))))
+        map_url = map_path(entry.id)
+        entries.append(_url_xml(_absolute(map_url), _self_alternates(map_url)))
         snapshot_id = (
             _snapshot_id(data_dir / entry.id, pool)
             if snapshots is None else snapshots.get(entry.id)
@@ -316,7 +326,7 @@ def _parse_collection_path(path: str) -> dict[str, str] | None:
     if segments[1] != routes[0] or segments[3] != routes[1]:
         return None
     slugs = load_slugs()
-    country = id_from_slug(segments[2], lang, slugs["country_slugs"])
+    country = country_id_from_slug(segments[2], lang)
     kind = id_from_slug(segments[4], lang, slugs["collection_slugs"])
     region = id_from_slug(segments[5], lang, region_table(country))
     parsed = {
@@ -331,7 +341,7 @@ def _parse_map_path(path: str) -> str | None:
     segments = [decode_segment(part) for part in path.strip("/").split("/") if part]
     if (len(segments) == 2 and segments[0] == "map"
             and _COUNTRY_RE.fullmatch(segments[1])):
-        return segments[1]
+        return country_id_from_slug(segments[1])
     return None
 
 
@@ -382,8 +392,11 @@ def _collection_label(
 def map_page_metadata(app: FastAPI, country: str) -> tuple[str, str]:
     name = _country_label(app.state.data_dir, country)
     title, description = (part.format(name=name) for part in _MAP_COPY)
-    canonical = _absolute(map_path(country))
-    return "en", metadata_tags(title, description, canonical, None)
+    path = map_path(country)
+    canonical = _absolute(path)
+    return "en", metadata_tags(
+        title, description, canonical, _self_alternates(path),
+    )
 
 
 def collection_page_metadata(app: FastAPI, parsed: dict[str, str]) -> tuple[str, str]:

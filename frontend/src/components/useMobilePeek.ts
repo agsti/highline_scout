@@ -83,9 +83,12 @@ export function useMobilePeek(resetKey: string) {
     if (!drag.moved) return;
     event.preventDefault();
     event.stopPropagation();
-    const peekPx = PEEK_BAR_PX;
+    const measuredSheet = sheetRef.current?.getBoundingClientRect().height || 0;
+    const peekPx = collapsedRef.current
+      ? Math.max(PEEK_BAR_PX, measuredSheet)
+      : PEEK_BAR_PX;
     const measuredExpanded = expandedHeightRef.current
-      || sheetRef.current?.getBoundingClientRect().height
+      || measuredSheet
       || 0;
     if (measuredExpanded <= peekPx) return;
     setDragHeight(peekDragHeight(

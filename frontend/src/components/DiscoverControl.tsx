@@ -16,7 +16,7 @@ interface DiscoverControlProps {
   restrictionLayers?: RestrictionLayerMeta[];
   excludedLayers?: string[];
   onSelect: (item: CollectionItem | undefined) => void;
-  onPeekChange?: (peeking: boolean) => void;
+  onPeekChange?: (peeking: boolean, height?: number) => void;
 }
 
 interface CollectionCardProps {
@@ -218,9 +218,18 @@ export function DiscoverControl({
       .join(" · ");
 
   useEffect(() => {
-    onPeekChange?.(peek.peeking);
-    return () => onPeekChange?.(false);
-  }, [onPeekChange, peek.peeking]);
+    const sheet = peek.sheetRef.current;
+    const report = () => {
+      onPeekChange?.(peek.peeking, peek.peeking ? sheet?.getBoundingClientRect().height : 0);
+    };
+    report();
+    if (!peek.peeking || !sheet || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(report);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [onPeekChange, peek.peeking, peek.sheetRef, title, peekSummary]);
+
+  useEffect(() => () => onPeekChange?.(false), [onPeekChange]);
 
   useEffect(() => {
     setLoadedCount(0);
@@ -241,7 +250,7 @@ export function DiscoverControl({
       className={cn(
         "grid min-h-0 w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0",
         peek.peeking
-          ? "h-[calc(8.5rem+env(safe-area-inset-bottom))] grid-rows-[auto] gap-0"
+          ? "h-auto min-h-[calc(8.5rem+env(safe-area-inset-bottom))] grid-rows-[auto] gap-0"
           : "grid-rows-[auto_minmax(0,1fr)] gap-4",
         !peek.peeking && (path
           ? "h-[min(72dvh,calc(100dvh-15rem))]"
@@ -251,7 +260,7 @@ export function DiscoverControl({
     >
       <header
         className={cn(
-          "relative min-w-0 overflow-hidden border-b border-hairline px-4 pe-14 sm:px-6 sm:pe-14 md:px-4 md:pe-14 md:pt-4",
+          "relative min-w-0 overflow-x-hidden border-b border-hairline px-4 pe-14 sm:px-6 sm:pe-14 md:px-4 md:pe-14 md:pt-4",
           peek.peeking ? "pb-3 pt-12" : "pb-3 pt-12 md:pt-4",
           peek.mobile && "touch-none select-none",
         )}
@@ -296,14 +305,11 @@ export function DiscoverControl({
         )}
         <h2
           id="discover-sidebar-title"
-          className={cn(
-            "min-w-0 text-xl font-bold leading-tight text-primary-deep",
-            peek.peeking && "truncate",
-          )}
+          className="min-w-0 break-words text-xl font-bold leading-tight text-primary-deep"
         >
           {title}
         </h2>
-        <p className={cn("mt-1.5 min-w-0 text-sm text-muted-foreground", peek.peeking && "truncate")}>
+        <p className="mt-1.5 min-w-0 break-words text-sm text-muted-foreground">
           {peek.peeking ? peekSummary : description}
         </p>
       </header>

@@ -26,6 +26,7 @@ interface MapChromeProps {
   onAbout: () => void;
   discoverOpen: boolean;
   discoverPeek?: boolean;
+  discoverPeekHeight?: number;
   onDiscoverToggle: () => void;
   countries?: CountryEntry[];
   country?: string;
@@ -69,11 +70,14 @@ export function MapChrome(props: MapChromeProps) {
 
       {(!props.discoverOpen || props.viewingCollection || props.discoverPeek) && (!props.viewingCollection || props.showCollectionRestrictionControls) && (
         <>
-          <div className={`pointer-events-none absolute inset-x-3 z-[1000] flex flex-col items-center gap-2 md:hidden ${
-            props.discoverPeek
-              ? "bottom-[calc(9.25rem+env(safe-area-inset-bottom))]"
-              : "bottom-6"
-          }`}>
+          <div
+            className={`pointer-events-none absolute inset-x-3 z-[1000] flex flex-col items-center gap-2 md:hidden ${
+              props.discoverPeek ? "" : "bottom-6"
+            }`}
+            style={props.discoverPeek
+              ? { bottom: `calc(${Math.max(props.discoverPeekHeight ?? 0, 136)}px + 0.75rem)` }
+              : undefined}
+          >
             {props.legend}
             {!props.viewingCollection && props.densityMode && <LineChanceMeter />}
             <div className="mt-2">

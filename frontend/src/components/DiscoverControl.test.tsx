@@ -361,11 +361,14 @@ it("collapses the mobile zones card from the header and restores it from the pee
 
   swipe(sidebar.querySelector("header")!, 180, 320);
   expect(sidebar).toHaveAttribute("data-peek", "collapsed");
-  expect(sidebar).toHaveClass("h-[calc(8.5rem+env(safe-area-inset-bottom))]");
+  expect(sidebar).toHaveClass("h-auto", "min-h-[calc(8.5rem+env(safe-area-inset-bottom))]");
   expect(screen.getByRole("button", { name: "Expandir panel" })).toHaveAttribute("aria-expanded", "false");
   expect(screen.getByText("Zonas ordenadas por exposición máxima. · 1 zona")).toBeVisible();
   expect(sidebar).toHaveClass("grid-cols-[minmax(0,1fr)]", "min-w-0", "overflow-hidden");
   expect(sidebar.querySelector("header")).toHaveClass("min-w-0");
+  const title = screen.getByRole("heading", { name: "Exposure in Catalonia" });
+  expect(title).not.toHaveClass("truncate");
+  expect(title).toHaveClass("break-words");
   const close = screen.getByRole("button", { name: "Cerrar" });
   expect(close).toBeVisible();
   expect(close).toHaveClass("absolute", "right-2");
@@ -448,6 +451,52 @@ it("preserves the peek state when selecting a zone and expands for a new collect
   await user.click(screen.getByRole("button", { name: "Expandir panel" }));
   await user.click(screen.getByRole("button", { name: "Todas las colecciones" }));
   expect(await screen.findByRole("complementary", { name: "Descubre" })).toHaveAttribute("data-peek", "expanded");
+});
+
+it("wraps a long collapsed title without truncating it and keeps the close button visible", async () => {
+  mockViewport(390, 844);
+  const user = userEvent.setup();
+  const collection: CollectionSummary = {
+    kind: "exposure",
+    region: "catalonia",
+    name: "The most exposed spots in Catalonia and the surrounding valleys",
+    center: [1.5, 42],
+  };
+  vi.mocked(fetchCollections).mockResolvedValue([collection]);
+  vi.mocked(fetchCollectionPage).mockResolvedValue({
+    ...collection,
+    zones: [{
+      id: "zone-1",
+      position: 1,
+      zone: {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [] },
+        properties: {
+          center: collection.center, height_min: 80, height_max: 120,
+          length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+        },
+      },
+      enrichment: { name: "Montserrat" },
+    }],
+    next_cursor: null,
+  });
+  render(
+    <I18nProvider initialLang="en">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Discover" }));
+  await user.click(await screen.findByRole("button", { name: collection.name }));
+  const sidebar = await screen.findByRole("complementary", { name: collection.name });
+  await screen.findByRole("button", { name: "Montserrat, Show on map" });
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+  const title = screen.getByRole("heading", { name: collection.name });
+  expect(title).toBeVisible();
+  expect(title).not.toHaveClass("truncate");
+  expect(title.className).not.toMatch(/whitespace-nowrap/);
+  expect(screen.getByText("Zones ranked by peak exposure. · 1 zone")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Close" })).toBeVisible();
 });
 
 it("does not collapse the collections card on a desktop viewport", async () => {

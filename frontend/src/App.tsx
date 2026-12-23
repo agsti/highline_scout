@@ -108,6 +108,7 @@ export function App() {
   const [densityMode, setDensityMode] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(Boolean(initialPath.collection));
   const [discoverPeek, setDiscoverPeek] = useState(false);
+  const [discoverPeekHeight, setDiscoverPeekHeight] = useState(0);
   const [selectedCollectionItem, selectCollectionItem] = useState<CollectionItem>();
   const viewingCollection = collectionPath !== undefined;
   const showCollectionRestrictionControls = restrictionAreaMode === "informative" && restrictionLayers.length > 0;
@@ -157,7 +158,13 @@ export function App() {
     navigateCollection();
     setDiscoverOpen(false);
     setDiscoverPeek(false);
+    setDiscoverPeekHeight(0);
   }
+
+  const handleDiscoverPeekChange = useCallback((peeking: boolean, height?: number) => {
+    setDiscoverPeek(peeking);
+    setDiscoverPeekHeight(peeking ? height ?? 0 : 0);
+  }, []);
 
   const handleError = useCallback((message: string) => {
     setError((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -404,7 +411,7 @@ export function App() {
             onNavigate={navigateCollection}
             onClose={closeDiscover}
             onSelect={selectCollectionItem}
-            onPeekChange={setDiscoverPeek}
+            onPeekChange={handleDiscoverPeekChange}
           />
         )}
         chrome={
@@ -424,6 +431,7 @@ export function App() {
             onAbout={() => setAboutOpen(true)}
             discoverOpen={discoverOpen}
             discoverPeek={discoverPeek}
+            discoverPeekHeight={discoverPeekHeight}
             onDiscoverToggle={() => setDiscoverOpen(true)}
             countries={countries}
             country={country}

@@ -720,7 +720,7 @@ describe("MapView", () => {
       type: "FeatureCollection",
       features: [zoneA],
     });
-    expect(onMapStatus).toHaveBeenLastCalledWith("1 zones");
+    expect(onMapStatus).toHaveBeenLastCalledWith("1 zona");
 
     act(() => {
       leafletState.moveend?.();
@@ -754,7 +754,7 @@ describe("MapView", () => {
 
     await waitFor(() => expect(apiMocks.fetchZones).toHaveBeenCalledTimes(3));
     expect(leafletMocks.clearLayers).toHaveBeenCalled();
-    expect(onMapStatus).toHaveBeenLastCalledWith("1 zones");
+    expect(onMapStatus).toHaveBeenLastCalledWith("1 zona");
   });
 
   it("rebinds cached zone popups in the new language without refetching zones", async () => {

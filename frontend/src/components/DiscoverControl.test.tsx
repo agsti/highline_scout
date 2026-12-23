@@ -363,7 +363,12 @@ it("collapses the mobile zones card from the header and restores it from the pee
   expect(sidebar).toHaveAttribute("data-peek", "collapsed");
   expect(sidebar).toHaveClass("h-[calc(8.5rem+env(safe-area-inset-bottom))]");
   expect(screen.getByRole("button", { name: "Expandir panel" })).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByText("Zonas ordenadas por exposición máxima. · 1 zonas")).toBeVisible();
+  expect(screen.getByText("Zonas ordenadas por exposición máxima. · 1 zona")).toBeVisible();
+  expect(sidebar).toHaveClass("grid-cols-[minmax(0,1fr)]", "min-w-0", "overflow-hidden");
+  expect(sidebar.querySelector("header")).toHaveClass("min-w-0");
+  const close = screen.getByRole("button", { name: "Cerrar" });
+  expect(close).toBeVisible();
+  expect(close).toHaveClass("absolute", "right-2");
   expect(zone).toBeInTheDocument();
 
   swipe(sidebar.querySelector("header")!, 780, 640);
@@ -393,7 +398,7 @@ it("keeps list scrolling independent from collapsing the mobile card", async () 
   expect(sidebar).toHaveAttribute("data-peek", "expanded");
   swipe(sidebar.querySelector("header")!, 180, 320);
   expect(sidebar).toHaveAttribute("data-peek", "collapsed");
-  expect(screen.getByText("Explora las colecciones de zonas del país seleccionado. · 1 colecciones")).toBeVisible();
+  expect(screen.getByText("Explora las colecciones de zonas del país seleccionado. · 1 colección")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Expandir panel" }));
   expect(sidebar).toHaveAttribute("data-peek", "expanded");
 });

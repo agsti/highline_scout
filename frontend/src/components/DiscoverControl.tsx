@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Mountain, Search, X } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
-import { useI18n } from "@/lib/i18n";
+import { countedNoun, useI18n } from "@/lib/i18n";
 import type { CollectionPath } from "@/lib/mapPath";
 import { fetchCollections } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -208,9 +208,13 @@ export function DiscoverControl({
       ? `${selectedZoneLabel(selectedItem, kind, t)} · ${t("collectionExposure", {
         height: Math.round(selectedItem.zone.properties.height_max).toLocaleString(lang),
       })}`
-      : [description, loadedReady ? t("zonesCount", { n: loadedCount }) : t("collectionLoading")]
+      : [description, loadedReady
+        ? countedNoun(t, loadedCount, "zoneCount", "zonesCount")
+        : t("collectionLoading")]
         .join(" · "))
-    : [description, loadedReady ? t("discoverCollectionsCount", { n: loadedCount }) : t("discoverLoading")]
+    : [description, loadedReady
+      ? countedNoun(t, loadedCount, "discoverCollectionCount", "discoverCollectionsCount")
+      : t("discoverLoading")]
       .join(" · ");
 
   useEffect(() => {
@@ -235,7 +239,7 @@ export function DiscoverControl({
       data-peek={peek.peeking ? "collapsed" : "expanded"}
       style={peek.dragHeight ? { height: `${peek.dragHeight}px` } : undefined}
       className={cn(
-        "grid min-h-0 shrink-0 overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0",
+        "grid min-h-0 w-full min-w-0 shrink-0 grid-cols-[minmax(0,1fr)] overflow-hidden rounded-t-2xl border-t border-hairline bg-background pb-[env(safe-area-inset-bottom)] shadow-panel md:h-full md:w-[min(36vw,26rem)] md:rounded-none md:border-l md:border-t-0 md:pb-0",
         peek.peeking
           ? "h-[calc(8.5rem+env(safe-area-inset-bottom))] grid-rows-[auto] gap-0"
           : "grid-rows-[auto_minmax(0,1fr)] gap-4",
@@ -247,8 +251,8 @@ export function DiscoverControl({
     >
       <header
         className={cn(
-          "relative border-b border-hairline px-4 pe-14 sm:px-6 sm:pe-14 md:px-4 md:pe-14 md:pt-4",
-          peek.peeking ? "pb-3 pt-1" : "pb-3 pt-4",
+          "relative min-w-0 overflow-hidden border-b border-hairline px-4 pe-14 sm:px-6 sm:pe-14 md:px-4 md:pe-14 md:pt-4",
+          peek.peeking ? "pb-3 pt-12" : "pb-3 pt-12 md:pt-4",
           peek.mobile && "touch-none select-none",
         )}
         {...peek.headerHandlers}
@@ -265,7 +269,7 @@ export function DiscoverControl({
             event.stopPropagation();
             peek.toggle();
           }}
-          className="mx-auto mb-1 flex min-h-11 w-full max-w-none items-center justify-center md:hidden"
+          className="absolute left-1/2 top-1 z-10 flex min-h-11 w-16 -translate-x-1/2 items-center justify-center md:hidden"
         >
           <span aria-hidden="true" className="h-1.5 w-10 rounded-full bg-muted-foreground/40" />
         </button>
@@ -274,7 +278,7 @@ export function DiscoverControl({
           data-peek-ignore=""
           aria-label={t("close")}
           onClick={onClose}
-          className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="absolute right-2 top-2 z-20 grid h-11 w-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-primary-deep focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
           <X aria-hidden="true" className="h-5 w-5" />
         </button>
@@ -293,17 +297,17 @@ export function DiscoverControl({
         <h2
           id="discover-sidebar-title"
           className={cn(
-            "text-xl font-bold leading-tight text-primary-deep",
+            "min-w-0 text-xl font-bold leading-tight text-primary-deep",
             peek.peeking && "truncate",
           )}
         >
           {title}
         </h2>
-        <p className={cn("mt-1.5 text-sm text-muted-foreground", peek.peeking && "truncate")}>
+        <p className={cn("mt-1.5 min-w-0 text-sm text-muted-foreground", peek.peeking && "truncate")}>
           {peek.peeking ? peekSummary : description}
         </p>
       </header>
-      <div className={cn("h-full min-h-0 overflow-hidden", peek.peeking && "max-md:hidden")}>
+      <div className={cn("h-full min-h-0 min-w-0 overflow-hidden", peek.peeking && "max-md:hidden")}>
         {kind && region ? (
           <CollectionItems
             key={JSON.stringify([country, kind, region, exclusion])}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ from urllib.parse import quote, unquote
 LANGS = ("ca", "es", "en")
 LANG_INDEX = {"ca": 0, "es": 1, "en": 2}
 SLUGS_PATH = Path(__file__).with_name("localized_slugs.json")
+_COUNTRY_SLUG_RE = re.compile(r"^[a-z0-9_-]+$")
 
 
 @lru_cache(maxsize=1)
@@ -54,8 +56,31 @@ def region_table(country: str) -> dict[str, list[str]] | None:
     return table if isinstance(table, dict) else None
 
 
+def public_country_slug(country_id: str, lang: str | None = None) -> str:
+    """Return the public URL slug for an internal country ID."""
+    table = load_slugs()["country_slugs"]
+    lookup_lang = "en" if lang is None else lang
+    if country_id in table:
+        return str(table[country_id][LANG_INDEX[lookup_lang]])
+    return country_id.replace("_", "-")
+
+
+def country_id_from_slug(slug: str, lang: str | None = None) -> str:
+    """Resolve a public country slug or legacy ID back to the internal ID."""
+    table = load_slugs()["country_slugs"]
+    if slug in table:
+        return slug
+    lookup_lang = "en" if lang is None else lang
+    resolved = id_from_slug(slug, lookup_lang, table)
+    if resolved != slug:
+        return resolved
+    if "_" in slug:
+        return slug
+    return slug.replace("-", "_")
+
+
 def map_path(country: str) -> str:
-    return f"/map/{encode_segment(country)}"
+    return f"/map/{encode_segment(public_country_slug(country))}"
 
 
 def collection_path(
@@ -66,7 +91,7 @@ def collection_path(
     parts = [
         lang,
         map_segment,
-        localized_slug(country, lang, data["country_slugs"]),
+        public_country_slug(country, lang),
         collection_segment,
         localized_slug(kind, lang, data["collection_slugs"]),
         localized_slug(region, lang, region_table(country)),
@@ -74,3 +99,27 @@ def collection_path(
     if item_id:
         parts.append(item_id)
     return "/" + "/".join(encode_segment(part) for part in parts)
+
+
+def canonical_country_path(path: str) -> str:
+    """Rewrite a public map path so its country segment uses the canonical slug."""
+    segments = path.split("/")
+    if len(segments) >= 3 and segments[1] == "map":
+        return _rewrite_country_segment(segments, 2, None)
+    if len(segments) >= 4 and segments[1] in LANGS:
+        lang = segments[1]
+        map_segment = load_slugs()["routes"][lang][0]
+        if segments[2] == map_segment:
+            return _rewrite_country_segment(segments, 3, lang)
+    return path
+
+
+def _rewrite_country_segment(
+    segments: list[str], index: int, lang: str | None,
+) -> str:
+    slug = decode_segment(segments[index])
+    if not _COUNTRY_SLUG_RE.fullmatch(slug):
+        return "/".join(segments)
+    country_id = country_id_from_slug(slug, lang)
+    segments[index] = encode_segment(public_country_slug(country_id, lang))
+    return "/".join(segments)

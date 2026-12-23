@@ -1,6 +1,12 @@
 import { LANGS, type Lang } from "./i18n/strings";
 import localizedSlugs from "../../../highliner/core/localized_slugs.json";
-import { COUNTRY_SLUGS, idFromSlug, localizedSlug, regionSlugs } from "./placeSlugs";
+import {
+  countryIdFromSlug,
+  idFromSlug,
+  localizedSlug,
+  publicCountrySlug,
+  regionSlugs,
+} from "./placeSlugs";
 
 export interface CollectionPath {
   kind: string;
@@ -28,7 +34,7 @@ export function readMapPath(pathname: string): {
     ? segments.slice(1) : segments;
   const [mapSegment, collectionSegment] = ROUTES[lang ?? "en"];
   if (map !== mapSegment || !/^[a-z0-9_-]+$/.test(countrySlug)) return {};
-  const country = lang ? idFromSlug(countrySlug, lang, COUNTRY_SLUGS) : countrySlug;
+  const country = countryIdFromSlug(countrySlug, lang);
   if (!lang && segments.length === 2) return { country };
   if (collections !== collectionSegment || !kind || !regionSlug || extra !== undefined) return {};
 
@@ -57,11 +63,11 @@ export function writeMapPath(
   const [map, collections] = ROUTES[lang];
   const segments = collection
     ? [
-      lang, map, localizedSlug(country, lang, COUNTRY_SLUGS), collections,
+      lang, map, publicCountrySlug(country, lang), collections,
       localizedSlug(collection.kind, lang, COLLECTION_SLUGS),
       localizedSlug(collection.region, lang, regionSlugs(country)),
     ]
-    : ["map", country];
+    : ["map", publicCountrySlug(country)];
   if (collection?.itemId) segments.push(collection.itemId);
   const url = new URL(window.location.href);
   const pathname = "/" + segments.map(encodeURIComponent).join("/");

@@ -67,6 +67,8 @@ describe("useI18n", () => {
   it("interpolates translated strings", () => {
     const { result } = renderHook(() => useI18n(), { wrapper });
     expect(result.current.t("zonesCount", { n: 3 })).toBe("3 zones");
+    expect(result.current.t("zoneCount", { n: 1 })).toBe("1 zone");
+    expect(result.current.t("discoverCollectionCount", { n: 1 })).toBe("1 collection");
   });
 
   it("switches language and updates document lang", () => {

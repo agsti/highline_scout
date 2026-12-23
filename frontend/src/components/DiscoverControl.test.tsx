@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fetchCollectionPage, fetchCollections } from "@/lib/api";
 import type { CollectionPath } from "@/lib/mapPath";
 import { I18nProvider } from "@/lib/i18n";
@@ -10,7 +10,47 @@ import { DiscoverControl, DiscoverTrigger } from "./DiscoverControl";
 
 vi.mock("@/lib/api", () => ({ fetchCollections: vi.fn(), fetchCollectionPage: vi.fn() }));
 
+const originalMatchMedia = window.matchMedia;
+const originalInnerWidth = window.innerWidth;
+const originalInnerHeight = window.innerHeight;
+
+function mockViewport(width: number, height: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes("max-width: 767px") ? width < 768 : width >= 768,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  });
+}
+
 beforeEach(() => vi.clearAllMocks());
+
+afterEach(() => {
+  Object.defineProperty(window, "matchMedia", { configurable: true, value: originalMatchMedia });
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: originalInnerWidth });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: originalInnerHeight });
+});
+
+function swipe(element: Element, fromY: number, toY: number, durationMs = 80) {
+  fireEvent.pointerDown(element, {
+    pointerId: 1, button: 0, clientY: fromY, timeStamp: 1,
+  });
+  fireEvent.pointerMove(element, {
+    pointerId: 1, clientY: toY, timeStamp: 1 + durationMs / 2,
+  });
+  fireEvent.pointerUp(element, {
+    pointerId: 1, clientY: toY, timeStamp: 1 + durationMs,
+  });
+}
 
 function DiscoverSidebar({ onSelect, excludedLayers }: {
   onSelect: (item: CollectionItem | undefined) => void;
@@ -280,4 +320,200 @@ it("gives the collections panel a tall mobile sheet and a scrollable list", asyn
   const list = sidebar.querySelector("ul");
   expect(list).toHaveClass("min-h-0", "flex-1", "overflow-y-auto", "overscroll-contain");
   expect(list?.parentElement).toHaveClass("h-full", "min-h-0", "overflow-hidden");
+});
+
+it("collapses the mobile zones card from the header and restores it from the peek bar", async () => {
+  mockViewport(390, 844);
+  const user = userEvent.setup();
+  const collection: CollectionSummary = {
+    kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42],
+  };
+  vi.mocked(fetchCollections).mockResolvedValue([collection]);
+  vi.mocked(fetchCollectionPage).mockResolvedValue({
+    ...collection,
+    zones: [{
+      id: "zone-1",
+      position: 1,
+      zone: {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [] },
+        properties: {
+          center: collection.center, height_min: 80, height_max: 120,
+          length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+        },
+      },
+      enrichment: { name: "Montserrat" },
+    }],
+    next_cursor: null,
+  });
+
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  const sidebar = await screen.findByRole("complementary", { name: "Exposure in Catalonia" });
+  const zone = await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" });
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+  expect(screen.getByRole("button", { name: "Minimizar panel" })).toHaveAttribute("aria-expanded", "true");
+
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+  expect(sidebar).toHaveClass("h-auto", "min-h-[calc(8.5rem+env(safe-area-inset-bottom))]");
+  expect(screen.getByRole("button", { name: "Expandir panel" })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.getByText("Zonas ordenadas por exposición máxima. · 1 zona")).toBeVisible();
+  expect(sidebar).toHaveClass("grid-cols-[minmax(0,1fr)]", "min-w-0", "overflow-hidden");
+  expect(sidebar.querySelector("header")).toHaveClass("min-w-0");
+  const title = screen.getByRole("heading", { name: "Exposure in Catalonia" });
+  expect(title).not.toHaveClass("truncate");
+  expect(title).toHaveClass("break-words");
+  const close = screen.getByRole("button", { name: "Cerrar" });
+  expect(close).toBeVisible();
+  expect(close).toHaveClass("absolute", "right-2");
+  expect(zone).toBeInTheDocument();
+
+  swipe(sidebar.querySelector("header")!, 780, 640);
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+  expect(screen.getByText("Zonas ordenadas por exposición máxima.")).toBeVisible();
+
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  await user.click(screen.getByRole("button", { name: "Expandir panel" }));
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+});
+
+it("keeps list scrolling independent from collapsing the mobile card", async () => {
+  mockViewport(390, 844);
+  const user = userEvent.setup();
+  vi.mocked(fetchCollections).mockResolvedValue([
+    { kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42] },
+  ]);
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  const sidebar = await screen.findByRole("complementary", { name: "Descubre" });
+  const list = await screen.findByRole("list");
+  swipe(list, 240, 420);
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+  expect(screen.getByText("Explora las colecciones de zonas del país seleccionado. · 1 colección")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Expandir panel" }));
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+});
+
+it("preserves the peek state when selecting a zone and expands for a new collection view", async () => {
+  mockViewport(390, 844);
+  const user = userEvent.setup();
+  const collection: CollectionSummary = {
+    kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42],
+  };
+  vi.mocked(fetchCollections).mockResolvedValue([collection]);
+  vi.mocked(fetchCollectionPage).mockResolvedValue({
+    ...collection,
+    zones: [{
+      id: "zone-1",
+      position: 1,
+      zone: {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [] },
+        properties: {
+          center: collection.center, height_min: 80, height_max: 120,
+          length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+        },
+      },
+      enrichment: { name: "Montserrat" },
+    }],
+    next_cursor: null,
+  });
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  await user.click(await screen.findByRole("button", { name: "Exposure in Catalonia" }));
+  const sidebar = await screen.findByRole("complementary", { name: "Exposure in Catalonia" });
+  await screen.findByRole("button", { name: "Montserrat, Mostrar en el mapa" });
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+
+  await user.click(screen.getByRole("button", { name: "Expandir panel" }));
+  await user.click(screen.getByRole("button", { name: "Montserrat, Mostrar en el mapa" }));
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+  expect(screen.getByText("Montserrat · Hasta 120 m de exposición")).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: "Expandir panel" }));
+  await user.click(screen.getByRole("button", { name: "Todas las colecciones" }));
+  expect(await screen.findByRole("complementary", { name: "Descubre" })).toHaveAttribute("data-peek", "expanded");
+});
+
+it("wraps a long collapsed title without truncating it and keeps the close button visible", async () => {
+  mockViewport(390, 844);
+  const user = userEvent.setup();
+  const collection: CollectionSummary = {
+    kind: "exposure",
+    region: "catalonia",
+    name: "The most exposed spots in Catalonia and the surrounding valleys",
+    center: [1.5, 42],
+  };
+  vi.mocked(fetchCollections).mockResolvedValue([collection]);
+  vi.mocked(fetchCollectionPage).mockResolvedValue({
+    ...collection,
+    zones: [{
+      id: "zone-1",
+      position: 1,
+      zone: {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [] },
+        properties: {
+          center: collection.center, height_min: 80, height_max: 120,
+          length_min: 70, length_max: 120, n_anchors: 2, n_pairs: 1,
+        },
+      },
+      enrichment: { name: "Montserrat" },
+    }],
+    next_cursor: null,
+  });
+  render(
+    <I18nProvider initialLang="en">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Discover" }));
+  await user.click(await screen.findByRole("button", { name: collection.name }));
+  const sidebar = await screen.findByRole("complementary", { name: collection.name });
+  await screen.findByRole("button", { name: "Montserrat, Show on map" });
+  swipe(sidebar.querySelector("header")!, 180, 320);
+  expect(sidebar).toHaveAttribute("data-peek", "collapsed");
+  const title = screen.getByRole("heading", { name: collection.name });
+  expect(title).toBeVisible();
+  expect(title).not.toHaveClass("truncate");
+  expect(title.className).not.toMatch(/whitespace-nowrap/);
+  expect(screen.getByText("Zones ranked by peak exposure. · 1 zone")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Close" })).toBeVisible();
+});
+
+it("does not collapse the collections card on a desktop viewport", async () => {
+  mockViewport(1280, 800);
+  const user = userEvent.setup();
+  vi.mocked(fetchCollections).mockResolvedValue([
+    { kind: "exposure", region: "catalonia", name: "Exposure in Catalonia", center: [1.5, 42] },
+  ]);
+  render(
+    <I18nProvider initialLang="es">
+      <DiscoverSidebar onSelect={vi.fn()} />
+    </I18nProvider>,
+  );
+  await user.click(screen.getByRole("button", { name: "Descubre" }));
+  const sidebar = await screen.findByRole("complementary", { name: "Descubre" });
+  swipe(sidebar.querySelector("header")!, 80, 260);
+  expect(sidebar).toHaveAttribute("data-peek", "expanded");
+  expect(sidebar).toHaveClass("md:h-full", "md:rounded-none");
+  expect(screen.getByRole("button", { name: "Minimizar panel" })).toHaveClass("md:hidden");
 });

@@ -39,6 +39,7 @@ interface MapViewProps {
   collectionPath?: CollectionPath;
   onNavigateCollection?: (path: CollectionPath) => void;
   discoverOpen?: boolean;
+  discoverPeek?: boolean;
   desktopFilters?: ReactNode;
   onFindMe?: () => void;
   locating?: boolean;
@@ -67,6 +68,7 @@ export function MapView({
   collectionPath,
   onNavigateCollection,
   discoverOpen = false,
+  discoverPeek = false,
   desktopFilters,
   onFindMe,
   locating,
@@ -255,7 +257,7 @@ export function MapView({
       <div ref={setMapElementRef} className="h-full w-full" />
       <div className={cn(
         "pointer-events-none absolute inset-x-3 top-[78px] z-[1001] max-w-sm flex-col gap-2 md:left-4 md:right-auto md:top-[76px] md:z-[1000] md:flex md:w-[296px]",
-        discoverOpen && !viewingCollection ? "hidden" : "flex",
+        discoverOpen && !viewingCollection && !discoverPeek ? "hidden" : "flex",
       )}>
         {GEOAPIFY_KEY && (
           <PlaceSearch apiKey={GEOAPIFY_KEY} getCenter={getSearchCenter} onSelect={selectPlace} />
@@ -278,7 +280,7 @@ export function MapView({
       <MapContextMenu point={contextMenu} t={t} onDismiss={() => setContextMenu(null)} />
       <ZoomControls
         belowPlaceSearch={Boolean(GEOAPIFY_KEY)}
-        hiddenOnMobile={discoverOpen && !viewingCollection}
+        hiddenOnMobile={discoverOpen && !viewingCollection && !discoverPeek}
         onFindMe={onFindMe}
         locating={locating}
         onZoomIn={() => mapRef.current?.zoomIn()}

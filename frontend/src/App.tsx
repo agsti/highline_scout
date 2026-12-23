@@ -107,6 +107,8 @@ export function App() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [densityMode, setDensityMode] = useState(false);
   const [discoverOpen, setDiscoverOpen] = useState(Boolean(initialPath.collection));
+  const [discoverPeek, setDiscoverPeek] = useState(false);
+  const [discoverPeekHeight, setDiscoverPeekHeight] = useState(0);
   const [selectedCollectionItem, selectCollectionItem] = useState<CollectionItem>();
   const viewingCollection = collectionPath !== undefined;
   const showCollectionRestrictionControls = restrictionAreaMode === "informative" && restrictionLayers.length > 0;
@@ -155,7 +157,14 @@ export function App() {
   function closeDiscover() {
     navigateCollection();
     setDiscoverOpen(false);
+    setDiscoverPeek(false);
+    setDiscoverPeekHeight(0);
   }
+
+  const handleDiscoverPeekChange = useCallback((peeking: boolean, height?: number) => {
+    setDiscoverPeek(peeking);
+    setDiscoverPeekHeight(peeking ? height ?? 0 : 0);
+  }, []);
 
   const handleError = useCallback((message: string) => {
     setError((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -375,6 +384,7 @@ export function App() {
             collectionPath={collectionPath}
             onNavigateCollection={navigateCollection}
             discoverOpen={discoverOpen}
+            discoverPeek={discoverPeek}
             desktopFilters={(!viewingCollection || showCollectionRestrictionControls) && (
               <FiltersPanel
                 filters={viewingCollection ? undefined : filters}
@@ -401,6 +411,7 @@ export function App() {
             onNavigate={navigateCollection}
             onClose={closeDiscover}
             onSelect={selectCollectionItem}
+            onPeekChange={handleDiscoverPeekChange}
           />
         )}
         chrome={
@@ -419,6 +430,8 @@ export function App() {
             onSheetOpenChange={setSheetOpen}
             onAbout={() => setAboutOpen(true)}
             discoverOpen={discoverOpen}
+            discoverPeek={discoverPeek}
+            discoverPeekHeight={discoverPeekHeight}
             onDiscoverToggle={() => setDiscoverOpen(true)}
             countries={countries}
             country={country}

@@ -2,7 +2,7 @@ import L from "leaflet";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchDensity, fetchZones } from "@/lib/api";
 import { bboxLonLatParam } from "@/lib/geo";
-import type { useI18n } from "@/lib/i18n";
+import { countedNoun, type useI18n } from "@/lib/i18n";
 import { filterZonesByRestrictions, polygonsOverlap } from "@/lib/restriction-filter";
 import type { Lang } from "@/lib/i18n/strings";
 import {
@@ -76,7 +76,7 @@ export function useZoneDensityLayer(options: {
       case "loading-zones":
         return tRef.current("searching");
       case "zones":
-        return tRef.current("zonesCount", { n: statusRef.current.count ?? 0 });
+        return countedNoun(tRef.current, statusRef.current.count ?? 0, "zoneCount", "zonesCount");
       case "density":
         return tRef.current("hotspotCells", { n: statusRef.current.count ?? 0 });
       case "zoom":

@@ -175,6 +175,7 @@ function renderMapView(props?: Partial<React.ComponentProps<typeof MapView>>) {
         collectionPath={props?.collectionPath}
         onNavigateCollection={props?.onNavigateCollection}
         discoverOpen={props?.discoverOpen}
+        discoverPeek={props?.discoverPeek}
         onFindMe={props?.onFindMe}
         selectedCollectionZone={props?.selectedCollectionZone}
         minLen={props?.minLen ?? 20}
@@ -613,6 +614,12 @@ describe("MapView", () => {
     expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("hidden", "md:flex");
   });
 
+  it("shows the mobile zoom controls when the collections panel is peeked", () => {
+    renderMapView({ discoverOpen: true, discoverPeek: true });
+
+    expect(screen.getByRole("button", { name: "Amplia" }).parentElement).toHaveClass("flex", "md:flex");
+  });
+
   it("keeps the mobile zoom controls while a collection is open", () => {
     renderMapView({ discoverOpen: true, viewingCollection: true });
 
@@ -713,7 +720,7 @@ describe("MapView", () => {
       type: "FeatureCollection",
       features: [zoneA],
     });
-    expect(onMapStatus).toHaveBeenLastCalledWith("1 zones");
+    expect(onMapStatus).toHaveBeenLastCalledWith("1 zona");
 
     act(() => {
       leafletState.moveend?.();
@@ -747,7 +754,7 @@ describe("MapView", () => {
 
     await waitFor(() => expect(apiMocks.fetchZones).toHaveBeenCalledTimes(3));
     expect(leafletMocks.clearLayers).toHaveBeenCalled();
-    expect(onMapStatus).toHaveBeenLastCalledWith("1 zones");
+    expect(onMapStatus).toHaveBeenLastCalledWith("1 zona");
   });
 
   it("rebinds cached zone popups in the new language without refetching zones", async () => {
